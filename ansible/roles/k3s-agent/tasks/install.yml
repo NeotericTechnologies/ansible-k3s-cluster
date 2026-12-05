@@ -49,10 +49,10 @@
 - name: Install k3s-agent
   ansible.builtin.command: /tmp/get_k3s.sh
   environment:
-    K3S_URL: "{{ k3s_server_url }}"
+    K3S_URL: "{{ hostvars[k3s_target_host | default(inventory_hostname)].k3s_server_url | default(k3s_server_url) }}"
     K3S_TOKEN: "{{ k3s_node_token }}"
     INSTALL_K3S_VERSION: "{{ k3s_version }}"
-    INSTALL_K3S_EXEC: "agent {{ k3s_agent_extra_args }}"
+    INSTALL_K3S_EXEC: "agent {{ hostvars[k3s_target_host | default(inventory_hostname)].k3s_agent_extra_args | default(k3s_agent_extra_args) }}"
   when: k3s_agent_install_needed
 
 - name: Enable and start k3s-agent service
