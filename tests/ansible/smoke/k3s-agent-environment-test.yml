@@ -1,0 +1,77 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/k3s-agent-environment-test.yml
+
+- name: Verify direct and delegated agent installer environment
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../ansible/roles/k3s-agent/defaults/main.yml
+  vars:
+    k3s_api_server_fqdn: api.example.test
+    api_port: 7443
+    k3s_version: v1.36.7+k3s1
+    k3s_node_token: test-token
+    k3s_node_token_encoded:
+      content: "{{ k3s_node_token | b64encode }}"
+    k3s_agent_binary:
+      stat:
+        exists: false
+    installed_k3s_agent_version:
+      stdout: ""
+    k3s_agent_install_needed: true
+    install_tasks: >-
+      {{ lookup('ansible.builtin.template',
+                playbook_dir ~ '/../../../ansible/roles/k3s-agent/tasks/install.yml') | from_yaml }}
+    installer_environment: >-
+      {{ (install_tasks | selectattr('name', 'equalto', 'Install k3s-agent') | first).environment }}
+  tasks:
+    - name: Add server fixture for token delegation
+      ansible.builtin.add_host:
+        name: test-server
+        groups: k3s_servers
+
+    - name: Add agent with shared endpoint defaults
+      ansible.builtin.add_host:
+        name: test-agent-default
+        groups: k3s_agents
+
+    - name: Add agent with inventory overrides
+      ansible.builtin.add_host:
+        name: test-agent-custom
+        groups: k3s_agents
+        k3s_server_url: https://agent-api.example.test:8443
+        k3s_agent_extra_args: --node-label role=worker
+
+    - name: Verify direct installation without agent group variables
+      ansible.builtin.assert:
+        that:
+          - installer_environment.K3S_URL == 'https://api.example.test:7443'
+          - installer_environment.INSTALL_K3S_EXEC == 'agent '
+          - installer_environment.K3S_TOKEN == 'test-token'
+          - installer_environment.INSTALL_K3S_VERSION == k3s_version
+
+    - name: Verify direct URL and argument overrides
+      ansible.builtin.assert:
+        that:
+          - installer_environment.K3S_URL == 'https://direct-api.example.test:9443'
+          - installer_environment.INSTALL_K3S_EXEC == 'agent --node-name direct-worker'
+      vars:
+        k3s_server_url: https://direct-api.example.test:9443
+        k3s_agent_extra_args: --node-name direct-worker
+
+    - name: Verify delegated installation uses target agent values
+      ansible.builtin.assert:
+        that:
+          - installer_environment.K3S_URL == item.url
+          - installer_environment.INSTALL_K3S_EXEC == item.exec
+      vars:
+        k3s_target_host: "{{ item.host }}"
+      loop:
+        - host: test-agent-default
+          url: https://api.example.test:7443
+          exec: "agent "
+        - host: test-agent-custom
+          url: https://agent-api.example.test:8443
+          exec: agent --node-label role=worker
+      loop_control:
+        label: "{{ item.host }}"

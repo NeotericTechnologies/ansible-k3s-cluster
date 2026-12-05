@@ -37,11 +37,16 @@ k3s_api_server_fqdn: "api.example.com"
 api_port: 6443
 ```
 
-### Required (from group_vars/k3s_agents.yml)
+### Optional (from group_vars/k3s_agents.yml)
 
 ```yaml
 k3s_server_url: "https://{{ k3s_api_server_fqdn }}:{{ api_port }}"
 ```
+
+The role defaults the join URL to the shared API endpoint and port. When
+`site.yml` delegates installation from the first server, the target agent's
+`k3s_server_url` and `k3s_agent_extra_args` overrides take precedence over the
+orchestrator's values.
 
 ### Optional (from group_vars/k3s_agents.yml)
 
