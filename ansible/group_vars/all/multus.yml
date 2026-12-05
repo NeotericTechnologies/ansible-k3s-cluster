@@ -12,7 +12,8 @@ multus_version: "v4.3.2-thick"
 # CNI spec version written to generated CNI configs; this is not an image version.
 # https://www.cni.dev/docs/spec/#version-considerations
 # https://github.com/containernetworking/cni/releases/tags
-multus_cni_config_version: "1.1.0"
+multus_cni_config_version: "1.1.2"
+# multus_cni_config_version: "1.1.0"
 # multus_cni_config_version: "0.3.1"
 
 multus_ha_min_replicas: 2
@@ -21,7 +22,8 @@ multus_dhcp_daemon_enabled: true  # Deploy DHCP daemon DaemonSet for DHCP-based 
 
 # Image for DHCP daemon initContainer + main container
 # https://hub.docker.com/_/alpine/tags
-multus_dhcp_daemon_image: "alpine:3.24.4"
+multus_dhcp_daemon_image: "alpine:3.25.0"
+# multus_dhcp_daemon_image: "alpine:3.24.4"
 # multus_dhcp_daemon_image: "alpine:3.24.2"
 # multus_dhcp_daemon_image: "alpine:3"
 

@@ -2,8 +2,10 @@
 # Rancher configuration (when enabled)
 # https://github.com/rancher/rancher/releases
 # https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/rancher-v2-15-1/
+# Rancher v2.16 adds support for Kubernetes v1.37. It removes support for Kubernetes v1.34.
 rancher_enabled: true
-rancher_version: "2.15.3"
+rancher_version: "2.16.0"
+# rancher_version: "2.15.3"
 # rancher_version: "2.15.1"
 # rancher_version: "2.14.1"
 

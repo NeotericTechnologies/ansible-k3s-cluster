@@ -2,10 +2,22 @@
 # Cluster identity
 cluster_name: "test-k3s-cluster"
 
+# k3s compatibility notes:
+#  - Rancher 2.16.0 - Adds support for 1.37 support
+# However:
+#  - Cilium 1.20.5 - supports versions through 1.36.
+#  - cert-manager 1.21.3 - supports versions through 1.36.
+#  - rancher-monitoring chart 110.0.3 declares Kubernetes >=1.34 <1.37.
+
 # k3s version (pinned for consistent upgrades)
+# https://docs.k3s.io/release-notes/v1.37.X
 # https://docs.k3s.io/release-notes/v1.36.X
 # https://docs.k3s.io/release-notes/v1.35.X
-k3s_version: "v1.36.6+k3s1"
+# -----------------------------------------
+# v1.37 is not officially supported by all system components; see k3s compatibility notes above.
+# k3s_version: "v1.37.3+k3s1"
+k3s_version: "v1.36.7+k3s1"
+# k3s_version: "v1.36.6+k3s1"
 # k3s_version: "v1.36.4+k3s1"
 # k3s_version: "v1.35.4+k3s1"
 
