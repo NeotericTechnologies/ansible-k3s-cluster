@@ -34,6 +34,31 @@ Deploys [Multus CNI](https://github.com/k8snetworkplumbingwg/multus-cni) as a th
 | `multus_cni_plugins_version` | `v1.9.1` | CNI plugins release version — initContainer downloads tarball from GitHub |
 | `multus_vlan_networks` | `[]` | List of VLAN network definitions (see below) |
 
+## Reviewing CNI Config Version Updates
+
+`multus_cni_config_version` is a CNI **specification** version, not a Multus,
+CNI library, or CNI plugins release version. Before changing it:
+
+- Confirm selected version is a published CNI spec version and is supported by
+  the deployed `multus-shim` and k3s/containerd runtime. CNI spec 1.1.0 adds
+  the `STATUS` command, so verify plugin support when using that spec or newer.
+- Check the shim's supported spec versions, not just its CNI library version.
+  Multus `v4.3.2-thick` [pins CNI library `v1.3.0`](https://github.com/k8snetworkplumbingwg/multus-cni/blob/v4.3.2/go.mod),
+  whose supported spec versions end at `1.1.0`. The shim accepts `STATUS` for
+  configs at `1.1.0` or newer only when it supports the configured version.
+  See the [shim dispatcher](https://github.com/containernetworking/cni/blob/v1.3.0/pkg/skel/skel.go#L315-L336)
+  and [supported versions](https://github.com/containernetworking/cni/blob/v1.3.0/pkg/version/version.go#L25-L39).
+- After applying the Multus role, verify generated `cniVersion` on every node
+  in `00-multus.conf`, plus the Multus daemon ConfigMap and any
+  NetworkAttachmentDefinitions.
+- Confirm every node returns `Ready`, then check Kubernetes events and kubelet
+  logs for `NetworkPluginNotReady` or CNI `STATUS` errors.
+
+This cluster validated `1.1.0`. `1.1.2` is a CNI library release number, not a
+supported spec version for this shim. Configuring it caused
+`plugin version does not allow STATUS` and left all nodes `NotReady`; do not
+assume a higher number is compatible.
+
 ## VLAN Network Definitions
 
 Each entry in `multus_vlan_networks` creates a `NetworkAttachmentDefinition`:
