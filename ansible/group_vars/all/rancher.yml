@@ -12,7 +12,10 @@ rancher_version: "2.16.0"
 rancher_ha_min_replicas: 2
 rancher_non_ha_default_replicas: 1
 rancher_ingress_class: "traefik"
-rancher_tls_source: "cert-manager"
+# Use a secret-backed ingress; cert-manager ingress-shim issues and renews it via the annotation.
+rancher_tls_source: "secret"
+# Override with "{{ cert_manager_staging_issuer }}" in inventory to use staging.
+rancher_cert_manager_issuer: "{{ cert_manager_production_issuer }}"
 
 # Sensitive information: maintain actual values as overrides in your private
 # ansible-k3s-cluster-ops repository and encrypt them with Ansible Vault.

@@ -3,6 +3,7 @@ rancher_enabled: false
 rancher_hostname: "rancher.example.com"
 rancher_ingress_class: "traefik"
 rancher_tls_source: "rancher"  # Options: rancher, letsEncrypt, secret
+rancher_cert_manager_issuer: "{{ cert_manager_production_issuer }}"
 
 # Heal a Rancher Helm release stuck at "pending-install" (revision 1, no prior deployed
 # revision to roll back to) when the Rancher Deployment is actually healthy — see

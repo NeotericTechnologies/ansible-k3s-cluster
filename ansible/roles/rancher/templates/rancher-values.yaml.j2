@@ -8,6 +8,10 @@ ingress:
   tls:
     source: {{ rancher_tls_source | default('rancher') }}
   ingressClassName: {{ rancher_ingress_class | default('traefik') }}
+{% if rancher_tls_source == 'secret' and cert_manager_enabled | default(false) | bool %}
+  extraAnnotations:
+    cert-manager.io/cluster-issuer: "{{ rancher_cert_manager_issuer }}"
+{% endif %}
 
 bootstrapPassword: {{ rancher_bootstrap_password | default('') }}
 
