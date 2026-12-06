@@ -3,6 +3,13 @@ For additional context about technologies to be used, project structure,
 shell commands, and other important information, read specs/001-k3s-ansible-baseline/plan.md
 <!-- SPECKIT END -->
 
+## Cluster access
+
+When asked to connect to the cluster, follow the [read-only cluster diagnostics](../README.md#read-only-cluster-diagnostics)
+runbook. Reuse the authorized SSH agent and verify access through Ansible
+before asking the operator to load a key. Do not make cluster changes as part
+of a connection request.
+
 <!-- rtk-instructions v2 -->
 # RTK — Token-Optimized CLI
 
