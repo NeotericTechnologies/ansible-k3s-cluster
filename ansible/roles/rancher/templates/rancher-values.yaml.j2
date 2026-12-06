@@ -17,11 +17,11 @@ bootstrapPassword: {{ rancher_bootstrap_password | default('') }}
 
 resources:
   requests:
-    cpu: {{ rancher_requests_cpu | default('250m') }}
-    memory: {{ rancher_requests_memory | default('512Mi') }}
+    cpu: {{ rancher_requests_cpu }}
+    memory: {{ rancher_requests_memory }}
   limits:
-    cpu: {{ rancher_limits_cpu | default('1000m') }}
-    memory: {{ rancher_limits_memory | default('1Gi') }}
+    cpu: {{ rancher_limits_cpu }}
+    memory: {{ rancher_limits_memory }}
 
 {% if rancher_tls_source == 'letsEncrypt' %}
 letsEncrypt:

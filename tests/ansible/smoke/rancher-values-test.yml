@@ -11,6 +11,12 @@
     rancher_template: "{{ playbook_dir }}/../../../ansible/roles/rancher/templates/rancher-values.yaml.j2"
     rendered_values: "{{ lookup('ansible.builtin.template', rancher_template) | from_yaml }}"
   tasks:
+    - name: Verify default resources leave headroom above Rancher's memory spikes
+      ansible.builtin.assert:
+        that:
+          - rendered_values.resources.requests.memory == '1Gi'
+          - rendered_values.resources.limits.memory == '2Gi'
+
     - name: Enable cert-manager-managed ingress TLS
       ansible.builtin.set_fact:
         cert_manager_enabled: true

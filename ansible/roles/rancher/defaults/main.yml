@@ -5,6 +5,14 @@ rancher_ingress_class: "traefik"
 rancher_tls_source: "rancher"  # Options: rancher, letsEncrypt, secret
 rancher_cert_manager_issuer: "{{ cert_manager_production_issuer }}"
 
+# Rancher pod resources. Steady-state usage is ~350-450Mi, but startup, controller
+# resyncs and UI/API bursts spike well above that; a 1Gi limit caused OOMKills.
+# The upstream chart sets no memory limit.
+rancher_requests_cpu: "250m"
+rancher_requests_memory: "1Gi"
+rancher_limits_cpu: "1000m"
+rancher_limits_memory: "2Gi"
+
 # Heal a Rancher Helm release stuck at "pending-install" (revision 1, no prior deployed
 # revision to roll back to) when the Rancher Deployment is actually healthy — see
 # tasks/install.yml. Guards against a fresh-install `--atomic` helm command timing out on
