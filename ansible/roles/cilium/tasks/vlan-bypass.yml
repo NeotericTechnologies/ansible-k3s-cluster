@@ -1,0 +1,23 @@
+---
+# ansible/roles/cilium/tasks/vlan-bypass.yml
+# Purpose: Let Multus VLAN traffic bypass Cilium's BPF VLAN filter
+#
+# Cilium drops VLAN-tagged frames on its native devices (e.g. bond0) unless the
+# VLAN is allowed. Multus macvlan attachments on host VLAN interfaces send tagged
+# frames through those devices, so they must bypass the filter. Cilium does not
+# enforce policy on Multus secondary interfaces, so filtering adds no protection
+# for them. [0] allows all VLANs, avoids Cilium's five-VLAN-per-node limit, and
+# does not require an agent restart when VLAN interfaces are added later.
+# rollOutCiliumPods restarts agents when Helm values change so they load it.
+# User-supplied cilium_helm_values (e.g. bpf.vlanBypass: [5, 10]) take precedence.
+
+- name: Default Cilium VLAN bypass for Multus VLAN networks
+  ansible.builtin.set_fact:
+    cilium_helm_values: >-
+      {{
+        {
+          'rollOutCiliumPods': true,
+          'bpf': {'vlanBypass': [0]}
+        } | combine(cilium_helm_values, recursive=True)
+      }}
+  when: multus_enabled | default(false) | bool

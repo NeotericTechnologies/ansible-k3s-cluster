@@ -106,6 +106,9 @@
         } | combine(cilium_helm_values, recursive=True)
       }}
 
+- name: Merge Multus VLAN bypass defaults into Cilium Helm values
+  ansible.builtin.include_tasks: vlan-bypass.yml
+
 - name: Merge egress gateway setting into Cilium Helm values
   ansible.builtin.set_fact:
     # egressGateway has cascading dependencies:

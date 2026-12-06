@@ -12,6 +12,21 @@ cilium_namespace: "kube-system"
 cilium_helm_repo: "https://helm.cilium.io/"
 cilium_helm_release_name: "cilium"
 cilium_helm_values: {}
+# When multus_enabled is true, the cilium role defaults to:
+#   rollOutCiliumPods: true
+#   bpf:
+#     vlanBypass: [0]   # Allow all VLAN-tagged traffic past Cilium's VLAN filter
+#
+# This lets Multus VLAN attachments reach the network through Cilium-managed
+# devices such as bond0. See ansible/roles/cilium/README.md.
+#
+# Example: allow only specific VLAN IDs instead (maximum five VLAN interfaces
+# per node; rerun cluster-core.yml --tags cilium after adding VLANs):
+# cilium_helm_values:
+#   rollOutCiliumPods: true
+#   bpf:
+#     vlanBypass: [2, 3, 4, 5]
+
 cilium_egress_gateway_enabled: true
 cilium_cni_conf_path: "/var/lib/rancher/k3s/agent/etc/cni/net.d"
 cilium_cni_bin_path: "/var/lib/rancher/k3s/data/current/bin"

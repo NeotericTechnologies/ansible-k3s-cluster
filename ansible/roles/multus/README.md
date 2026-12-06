@@ -267,3 +267,27 @@ api_port=6443
 - initContainer `install-cni-plugins` completed successfully (R-016)
 - `dhcp` binary exists at the expected CNI bin dir path
 - No leftover download artifacts remain in the pod
+
+### Troubleshooting DHCP on Cilium-managed VLAN trunks
+
+If the DHCP daemon logs `sendto: no buffer space available`, run
+`cilium-dbg bpf metrics list` in the Cilium agent on the node running the test
+pod. If `VLAN traffic disallowed by VLAN filter` increases on egress during DHCP
+retries, Cilium is dropping the tagged frames before they reach the DHCP server.
+
+When `multus_enabled: true`, the Cilium role defaults to
+`bpf.vlanBypass: [0]` (all VLANs bypass the filter) and
+`rollOutCiliumPods: true`. If drops persist:
+
+- Confirm Cilium was reapplied after Multus was enabled:
+  `kubectl -n kube-system get cm cilium-config -o jsonpath='{.data.vlan-bpf-bypass}'`
+  should print `0` (or your explicit IDs).
+- If you set an explicit `cilium_helm_values.bpf.vlanBypass` list, confirm it
+  includes the VLAN ID of the NAD's host interface
+  (`ip -d link show dev <interface>`). Cilium reads VLAN interfaces only at
+  startup, so VLANs added later need an agent restart.
+
+Reapply `cluster-core.yml --tags cilium` with the cluster's usual inventories
+during a maintenance window. Wait for the Cilium and Multus DaemonSets to be
+ready, then rerun the DHCP smoke test. See the cilium role README,
+"VLAN Traffic for Multus Networks", for details and the explicit allowlist.

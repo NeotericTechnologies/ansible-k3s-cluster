@@ -1,0 +1,58 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/cilium-vlan-bypass-test.yml
+
+- name: Validate Cilium VLAN bypass defaults for Multus
+  hosts: localhost
+  gather_facts: false
+  vars:
+    vlan_bypass_tasks: "{{ playbook_dir }}/../../../ansible/roles/cilium/tasks/vlan-bypass.yml"
+  tasks:
+    - name: Set values without VLAN overrides
+      ansible.builtin.set_fact:
+        cilium_helm_values:
+          bpf:
+            masquerade: true
+
+    - name: Render values with Multus enabled
+      ansible.builtin.include_tasks: "{{ vlan_bypass_tasks }}"
+      vars:
+        multus_enabled: true
+
+    - name: Verify all VLANs bypass and other bpf values are kept
+      ansible.builtin.assert:
+        that:
+          - cilium_helm_values.bpf.vlanBypass == [0]
+          - cilium_helm_values.bpf.masquerade
+          - cilium_helm_values.rollOutCiliumPods
+
+    - name: Set an explicit VLAN allowlist
+      ansible.builtin.set_fact:
+        cilium_helm_values:
+          rollOutCiliumPods: false
+          bpf:
+            vlanBypass: [2, 3, 4, 5]
+
+    - name: Render values with an explicit VLAN allowlist
+      ansible.builtin.include_tasks: "{{ vlan_bypass_tasks }}"
+      vars:
+        multus_enabled: true
+
+    - name: Verify explicit values replace the defaults
+      ansible.builtin.assert:
+        that:
+          - cilium_helm_values.bpf.vlanBypass == [2, 3, 4, 5]
+          - not cilium_helm_values.rollOutCiliumPods
+
+    - name: Reset values before the Multus-disabled case
+      ansible.builtin.set_fact:
+        cilium_helm_values: {}
+
+    - name: Render values with Multus disabled
+      ansible.builtin.include_tasks: "{{ vlan_bypass_tasks }}"
+      vars:
+        multus_enabled: false
+
+    - name: Verify no VLAN bypass is added without Multus
+      ansible.builtin.assert:
+        that:
+          - cilium_helm_values == {}
