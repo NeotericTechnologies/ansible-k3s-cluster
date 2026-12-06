@@ -222,51 +222,42 @@ kubectl exec my-app -- ip addr show net1
 
 ## Smoke Test
 
-A smoke test validates the DHCP daemon and DHCP-based NAD functionality:
+The smoke test validates the DHCP daemon and runs one pod for each deployed DHCP
+NAD and Kubernetes node pair, including control-plane nodes. It binds pods
+directly to the nodes reported by Kubernetes, so scheduling taints and cordons
+do not exclude nodes. Host-local and static IPAM networks are not tested.
 
 ```bash
-ansible-playbook -i tests/ansible/inventories/local tests/ansible/smoke/multus-dhcp-test.yml
+ansible-playbook -i ansible/default-inventory.yml \
+  -i ../ansible-k3s-cluster-ops/ansible/inventories/test-cluster \
+  tests/ansible/smoke/multus-dhcp-test.yml
 ```
 
 ### Inventory Requirements
 
-The smoke test targets `k3s_servers[0]` and requires a working k3s cluster with multus deployed. The inventory at `tests/ansible/inventories/local` must define at least one server node with access to the cluster's kubeconfig:
-
-```ini
-# tests/ansible/inventories/local
-[k3s_servers]
-# For a local single-node cluster:
-localhost ansible_connection=local
-
-# For a remote cluster, replace with actual host:
-# k3s-cp-1 ansible_host=192.168.1.10 ansible_user=admin
-
-[k3s_agents]
-# Include agent nodes if applicable (not required for the smoke test itself)
-
-[k3s_cluster:children]
-k3s_servers
-k3s_agents
-
-[k3s_cluster:vars]
-control_plane_vip=192.168.1.100
-api_port=6443
-```
+The playbook runs `kubectl` on `k3s_servers[0]` using the cluster's kubeconfig.
+Worker nodes need not be listed in the Ansible inventory for the test to cover
+them.
 
 ### Preconditions
 
 - Cluster provisioned with `cluster-core.yml`
 - `cluster-addons.yml` run with `multus_enabled: true` and at least one VLAN network using `ipam_type: dhcp`
-- A DHCP server must be reachable on the configured VLAN for pods to receive addresses
+- Each DHCP VLAN must have a working host interface and a reachable DHCP server on every node
 
 ### What It Validates
 
-- DHCP daemon DaemonSet is running on all nodes
-- At least one DHCP-type NetworkAttachmentDefinition exists
-- A test pod receives a DHCP-assigned IP on its secondary interface
-- initContainer `install-cni-plugins` completed successfully (R-016)
-- `dhcp` binary exists at the expected CNI bin dir path
-- No leftover download artifacts remain in the pod
+- DHCP daemon DaemonSet is fully ready
+- At least one deployed NAD declares DHCP IPAM in its inline CNI configuration
+- Each node/NAD pair gets a DHCP-assigned IP on `net1` for that NAD
+- The DHCP daemon's `install-cni-plugins` initContainer completed (R-016), the
+  CNI binaries exist, and no download artifacts remain (checked on one daemon pod)
+
+All test pods share a four-minute readiness deadline. The playbook prints a
+final pass/fail summary with an aligned table of node/NAD pairs, test pods,
+results, phases, and assigned IPs. The same task fails the playbook if the
+test did not pass. On a readiness failure, the playbook also prints namespace
+warning events. Test namespace and pods are removed after success or failure.
 
 ### Troubleshooting DHCP on Cilium-managed VLAN trunks
 

@@ -1,11 +1,11 @@
 ---
 # tests/ansible/smoke/multus-dhcp-test.yml
-# Purpose: Validate multus DHCP daemon and DHCP-based NetworkAttachmentDefinition
+# Purpose: Validate Multus DHCP on every node for every deployed DHCP VLAN
 # Reference: FR-006, T095
 # Preconditions:
 #   - Cluster provisioned with cluster-core.yml
 #   - cluster-addons.yml run with multus_enabled: true and a VLAN network using ipam_type: dhcp
-#   - A DHCP server must be available on the configured VLAN for pods to receive addresses
+#   - A DHCP server must be reachable from every node on each DHCP VLAN
 
 - name: Multus DHCP smoke test
   hosts: k3s_servers[0]
@@ -13,7 +13,6 @@
   vars:
     kubeconfig: "/etc/rancher/k3s/k3s.yaml"
     test_namespace: "multus-dhcp-test"
-    test_nad_name: "dhcp-test-net"
     test_pod_name: "dhcp-test-pod"
   tasks:
     - name: Verify multus DHCP daemon DaemonSet is running
@@ -46,7 +45,7 @@
           DHCP daemon DaemonSet healthy:
           {{ dhcp_daemon_ready.stdout }}/{{ dhcp_daemon_desired.stdout }} pods ready
 
-    - name: Verify a DHCP-type NetworkAttachmentDefinition exists
+    - name: Discover deployed NetworkAttachmentDefinitions
       ansible.builtin.command: >-
         kubectl get net-attach-def -A -o json
       environment:
@@ -54,18 +53,21 @@
       register: nad_list
       changed_when: false
 
-    - name: Parse NAD list and find DHCP NAD
+    - name: Find NetworkAttachmentDefinitions that use DHCP IPAM
       ansible.builtin.set_fact:
         dhcp_nads: >-
-          {%- set out = [] -%}
-          {%- set nad_items = (nad_list.stdout | from_json)['items'] | default([]) -%}
-          {%- for nad in nad_items -%}
-          {%- set cfg = nad.spec.config | default('') -%}
-          {%- if '"type":"dhcp"' in cfg or '"type": "dhcp"' in cfg -%}
-          {%- set _ = out.append(nad) -%}
-          {%- endif -%}
+          {%- set networks = [] -%}
+          {%- for nad in (nad_list.stdout | from_json)['items'] -%}
+            {%- set config = nad.spec.config | default('{}', true) | from_json -%}
+            {%- set dhcp_plugins = config.get('plugins', [config])
+                | selectattr('ipam', 'defined')
+                | selectattr('ipam.type', 'defined')
+                | selectattr('ipam.type', 'equalto', 'dhcp') | list -%}
+            {%- if dhcp_plugins -%}
+              {%- set _ = networks.append(nad.metadata.namespace ~ '/' ~ nad.metadata.name) -%}
+            {%- endif -%}
           {%- endfor -%}
-          {{ out }}
+          {{ networks | sort }}
 
     - name: Assert at least one DHCP NAD exists
       ansible.builtin.assert:
@@ -78,25 +80,23 @@
           multus_vlan_networks entry using ipam_type: dhcp.
         success_msg: "Found {{ dhcp_nads | length }} DHCP-based NetworkAttachmentDefinition(s)"
 
-    - name: Parse selected DHCP NAD config JSON
-      ansible.builtin.set_fact:
-        selected_dhcp_nad_config: "{{ (dhcp_nads | first).spec.config | from_json }}"
-
-    - name: Check NAD master link exists on node
+    - name: Discover Kubernetes nodes
       ansible.builtin.command: >-
-        ip link show {{ selected_dhcp_nad_config.master }}
-      register: nad_master_link_check
+        kubectl get nodes -o json
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      register: node_list
       changed_when: false
-      failed_when: false
 
-    - name: Assert NAD master link exists
+    - name: Extract Kubernetes node names
+      ansible.builtin.set_fact:
+        cluster_nodes: "{{ (node_list.stdout | from_json)['items'] | map(attribute='metadata.name') | sort }}"
+
+    - name: Assert at least one Kubernetes node exists
       ansible.builtin.assert:
         that:
-          - nad_master_link_check.rc == 0
-        fail_msg: >-
-          NAD master link {{ selected_dhcp_nad_config.master }} does not exist on host {{ inventory_hostname }}.
-          Update multus_vlan_networks interface/vlan_id to a valid host link (or pre-create VLAN subinterfaces).
-        success_msg: "NAD master link {{ selected_dhcp_nad_config.master }} exists on {{ inventory_hostname }}"
+          - cluster_nodes | length > 0
+        fail_msg: "No Kubernetes nodes found."
 
     # R-016 Validation: Verify initContainer-based DHCP binary deployment
     - name: Verify DHCP daemon DaemonSet has install-cni-plugins initContainer
@@ -176,28 +176,32 @@
         fail_msg: "Found leftover CNI plugins tarball in pod — initContainer cleanup failed"
         success_msg: "No leftover tarballs found — initContainer cleanup verified"
 
-    - name: Create test namespace
-      ansible.builtin.shell: |
-        set -o pipefail
-        kubectl create namespace {{ test_namespace }} --dry-run=client -o yaml | \
-        kubectl apply -f -
-      args:
-        executable: /bin/bash
+    - name: Test each DHCP network on each cluster node
+      vars:
+        dhcp_cases: "{{ cluster_nodes | product(dhcp_nads) | list }}"
       environment:
         KUBECONFIG: "{{ kubeconfig }}"
-      changed_when: false
-
-    - name: Run DHCP pod test with guaranteed cleanup
       block:
-        - name: Remove stale test pod before deployment
-          ansible.builtin.command: >-
-            kubectl delete pod {{ test_pod_name }} -n {{ test_namespace }}
-            --grace-period=0 --force --ignore-not-found=true
-          environment:
-            KUBECONFIG: "{{ kubeconfig }}"
+        - name: Initialize per-node DHCP test results
+          ansible.builtin.set_fact:
+            dhcp_results: []
+
+        - name: Create test namespace
+          ansible.builtin.shell: |
+            set -o pipefail
+            kubectl create namespace {{ test_namespace }} --dry-run=client -o yaml | \
+            kubectl apply -f -
+          args:
+            executable: /bin/bash
           changed_when: false
 
-        - name: Deploy test pod with DHCP-based secondary interface
+        - name: Remove stale test pods before deployment
+          ansible.builtin.command: >-
+            kubectl delete pods -n {{ test_namespace }} -l app=multus-dhcp-test
+            --ignore-not-found=true --timeout=60s
+          changed_when: false
+
+        - name: Deploy one test pod per node and DHCP network
           ansible.builtin.command:
             argv:
               - kubectl
@@ -205,18 +209,27 @@
               - -f
               - "-"
             stdin: |
+              {% for node, network in dhcp_cases %}
+              ---
               apiVersion: v1
               kind: Pod
               metadata:
-                name: {{ test_pod_name }}
+                name: {{ test_pod_name }}-{{ loop.index0 }}
                 namespace: {{ test_namespace }}
+                labels:
+                  app: multus-dhcp-test
                 annotations:
-                  k8s.v1.cni.cncf.io/networks: "{{ (dhcp_nads | first).metadata.namespace }}/{{ (dhcp_nads | first).metadata.name }}"
+                  k8s.v1.cni.cncf.io/networks: "{{ network }}@net1"
               spec:
+                nodeName: {{ node }}
+                tolerations:
+                  - operator: Exists
+                    effect: NoExecute
+                restartPolicy: Never
                 containers:
                   - name: test
                     image: "{{ smoke_test_image }}"
-                    command: ["sleep", "300"]
+                    command: ["sleep", "600"]
                     resources:
                       requests:
                         cpu: 10m
@@ -225,73 +238,142 @@
                         cpu: 50m
                         memory: 32Mi
                 terminationGracePeriodSeconds: 0
-          environment:
-            KUBECONFIG: "{{ kubeconfig }}"
+              {% endfor %}
           changed_when: true
 
-        - name: Wait for test pod to be running
+        - name: Wait for the DHCP test pods with one shared deadline
           ansible.builtin.command: >-
-            kubectl wait pod/{{ test_pod_name }} -n {{ test_namespace }}
-            --for=condition=Ready --timeout=120s
-          environment:
-            KUBECONFIG: "{{ kubeconfig }}"
-          register: pod_ready
-          retries: 3
-          delay: 5
-          until: pod_ready.rc == 0
+            kubectl wait pod -n {{ test_namespace }} -l app=multus-dhcp-test
+            --for=condition=Ready --timeout=240s
+          register: dhcp_wait
+          failed_when: false
           changed_when: false
 
-        - name: Get pod network status annotation
+        - name: Report readiness wait failure
+          ansible.builtin.debug:
+            msg: "{{ dhcp_wait.stderr }}"
+          when: dhcp_wait.rc != 0
+
+        - name: Collect test namespace warnings before cleanup
           ansible.builtin.command: >-
-            kubectl get pod {{ test_pod_name }} -n {{ test_namespace }}
-            -o json
-          environment:
-            KUBECONFIG: "{{ kubeconfig }}"
-          register: test_pod_raw
+            kubectl get events -n {{ test_namespace }} --field-selector type=Warning
+          register: dhcp_events
+          when: dhcp_wait.rc != 0
+          ignore_errors: true
           changed_when: false
 
-        - name: Extract pod network status annotation
+        - name: Report test namespace warnings
+          ansible.builtin.debug:
+            msg: "{{ dhcp_events.stdout_lines }}"
+          when: dhcp_events.stdout_lines | default([]) | length > 0
+
+        - name: Get network status and readiness for all test pods
+          ansible.builtin.command: >-
+            kubectl get pods -n {{ test_namespace }} -l app=multus-dhcp-test -o json
+          register: test_pod_list
+          changed_when: false
+
+        - name: Record result for each node and DHCP network pair
           ansible.builtin.set_fact:
-            network_status_raw: >-
-              {{ (test_pod_raw.stdout | from_json).metadata.annotations[
-                 'k8s.v1.cni.cncf.io/network-status'] | default('') }}
-
-        - name: Assert pod network status annotation is present
-          ansible.builtin.assert:
-            that:
-              - network_status_raw | length > 0
-            fail_msg: >-
-              Pod has no k8s.v1.cni.cncf.io/network-status annotation; Multus did not report
-              secondary network attachment. Pod JSON: {{ test_pod_raw.stdout | from_json | to_nice_json }}
-
-        - name: Parse network status
+            dhcp_results: >-
+              {{
+                dhcp_results + [{
+                  'node': item[0],
+                  'network': item[1],
+                  'pod': pod_name,
+                  'phase': test_pod.get('status', {}).get('phase', 'Missing'),
+                  'ready': pod_ready,
+                  'ips': attachment.get('ips', []),
+                  'passed': (test_pod.get('spec', {}).get('nodeName', '') == item[0]
+                             and pod_ready and attachment.get('ips', []) | length > 0)
+                }]
+              }}
+          vars:
+            pod_name: "{{ test_pod_name }}-{{ case_index }}"
+            test_pod: >-
+              {{ (test_pod_list.stdout | from_json)['items']
+                 | selectattr('metadata.name', 'equalto', pod_name) | first | default({}) }}
+            pod_ready: >-
+              {{
+                test_pod.get('status', {}).get('conditions', [])
+                | selectattr('type', 'equalto', 'Ready')
+                | selectattr('status', 'equalto', 'True')
+                | list | length > 0
+              }}
+            network_status: >-
+              {{
+                test_pod.get('metadata', {}).get('annotations', {})
+                .get('k8s.v1.cni.cncf.io/network-status', '[]') | from_json
+              }}
+            attachment: >-
+              {{ network_status | selectattr('name', 'equalto', item[1])
+                 | selectattr('interface', 'defined') | selectattr('interface', 'equalto', 'net1') | first | default({}) }}
+          loop: "{{ dhcp_cases }}"
+          loop_control:
+            index_var: case_index
+            label: "{{ item[0] }} / {{ item[1] }}"
+      rescue:
+        - name: Record test execution failure for summary
           ansible.builtin.set_fact:
-            network_status: "{{ network_status_raw | from_json }}"
-
-        - name: Assert pod has secondary interface with IP from DHCP
-          ansible.builtin.assert:
-            that:
-              - network_status | length > 1
-              - network_status[1].ips | default([]) | length > 0
-            fail_msg: >-
-              Pod did not receive a DHCP-assigned IP on secondary interface.
-              Network status: {{ network_status | to_nice_json }}
-            success_msg: >-
-              Pod received DHCP-assigned IP {{ network_status[1].ips[0] }}
-              on interface {{ network_status[1].interface | default('net1') }}
+            dhcp_test_error: >-
+              {{ ansible_failed_task.name }}:
+              {{ ansible_failed_result.msg | default(ansible_failed_result.stderr | default('unknown error')) }}
       always:
         - name: Remove test namespace after success or failure
           ansible.builtin.command: >-
             kubectl delete namespace {{ test_namespace }}
             --ignore-not-found=true --wait=true --timeout=60s
-          environment:
-            KUBECONFIG: "{{ kubeconfig }}"
           changed_when: true
 
-    - name: Multus DHCP smoke test PASSED
+    - name: Report Multus DHCP test results
       ansible.builtin.debug:
-        msg: |
-          ✓ DHCP daemon DaemonSet is running ({{ dhcp_daemon_ready.stdout }} pods)
-          ✓ DHCP-based NetworkAttachmentDefinition(s) exist
-          ✓ Test pod received DHCP-assigned IP on secondary interface
-          ✓ Cleanup complete
+        msg: "{{ dhcp_test_report }}"
+      failed_when: not (dhcp_test_passed | bool)
+      vars:
+        dhcp_test_passed: >-
+          {{
+            dhcp_test_error is not defined and
+            (dhcp_wait.rc | default(1) | int) == 0 and
+            dhcp_results | length == ((cluster_nodes | length) * (dhcp_nads | length)) and
+            (dhcp_results | selectattr('passed', 'equalto', false) | list | length) == 0
+          }}
+
+        dhcp_test_report: |
+          Multus DHCP test {{ 'PASSED' if dhcp_test_passed else 'FAILED' }}
+          ================================================================
+          DHCP daemon: {{ dhcp_daemon_ready.stdout }}/{{ dhcp_daemon_desired.stdout }} ready
+          DHCP networks: {{ dhcp_nads | length }} ({{ dhcp_nads | join(', ') }})
+          Kubernetes nodes: {{ cluster_nodes | length }} ({{ cluster_nodes | join(', ') }})
+          Cases: {{ dhcp_results | selectattr('passed', 'equalto', true) | list | length }}/{{ (cluster_nodes | length) * (dhcp_nads | length) }} passed
+
+          {% set headings = ['Node', 'Network', 'Pod', 'Result', 'Phase', 'DHCP address'] %}
+          {% set rows = [headings] %}
+          {% for result in dhcp_results %}
+          {% set _ = rows.append([result.node, result.network, result.pod, 'PASS' if result.passed else 'FAIL',
+                                  result.phase, result.ips | join(', ') if result.ips else 'none']) %}
+          {% endfor %}
+          {% set columns = [] %}
+          {% set dividers = [] %}
+          {% for index in range(headings | length) %}
+          {% set width = rows | map(attribute=index) | map('length') | max %}
+          {% set _ = columns.append('%-' ~ width ~ 's') %}
+          {% set _ = dividers.append('-' * (width + 2)) %}
+          {% endfor %}
+          {% set row_format = '| ' ~ (columns | join(' | ')) ~ ' |' %}
+          {% set border = '+' ~ (dividers | join('+')) ~ '+' %}
+          {{ border }}
+          {% for row in rows %}
+          {{ row_format | format(*row) }}
+          {% if loop.first or loop.last %}
+          {{ border }}
+          {% endif %}
+          {% endfor %}
+          {% if not dhcp_results %}
+          No pod results collected.
+          {% endif %}
+
+          {% if dhcp_test_error is defined %}
+          Test error: {{ dhcp_test_error }}
+          {% endif %}
+          Readiness check: {{ 'passed' if dhcp_wait.rc | default(1) | int == 0 else 'failed' }}
+          Cleanup: completed
