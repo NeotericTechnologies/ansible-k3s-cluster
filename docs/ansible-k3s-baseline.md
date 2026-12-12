@@ -458,12 +458,18 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
   controller-manager, scheduler, and kube-proxy scrapes and their rule groups are off for K3s.
   Core Kubernetes dashboards, exporters, and alerts stay enabled. Adjust resource requests, memory
   limits, and intervals based on measured peaks. Use `rancher_monitoring_stack_values_overrides`
-  for advanced settings such as metric relabeling. Its default kubelet filter drops duplicate
-  `apiserver_*` and `etcd_*` metrics, keeping those families in the API server scrape without
-  removing kubelet or cAdvisor metrics. It preserves the chart's existing storage histogram filter.
+  for advanced settings such as metric relabeling. Its default kubelet filter drops metric families
+  that K3s also exposes through the API server scrape (`apiserver_*`, `etcd_*`, `scheduler_*`,
+  `workqueue_*`, `kubelet_*`, `rest_client_*`, `apiextensions_*`, `watch_*`, and
+  `kubernetes_feature_enabled`), keeping one copy without removing cAdvisor or probe metrics.
+  It preserves the chart's existing storage histogram filter.
   Keep these filters when extending the override map; inventory overrides can replace it.
   Keep the release and service names unchanged
   for the Rancher proxy and readiness checks.
+- **Node exporter port:** `rancher_monitoring_node_exporter_port` defaults to `9796`, the port
+  Rancher's node detail page uses when it opens Grafana. The upstream chart default is `9100`.
+  Node exporter uses host networking, so the port must be free on every node. Series collected
+  before a port change keep the old `instance` label.
 - **Storage:** Prometheus uses a 20 GiB `ReadWriteOnce` PVC on `synology-iscsi-hdd-ext4`, with 14-day
   retention and a 16 GiB retention-size threshold. The size threshold can shorten actual retention.
   This is a starting point for small clusters, not a guarantee. Monitor ingestion and disk use

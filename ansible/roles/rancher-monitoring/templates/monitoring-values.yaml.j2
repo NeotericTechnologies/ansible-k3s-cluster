@@ -90,6 +90,9 @@ prometheusOperator:
 prometheus-node-exporter:
   hostRootFsMount:
     enabled: false
+  service:
+    port: {{ rancher_monitoring_node_exporter_port | int }}
+    targetPort: {{ rancher_monitoring_node_exporter_port | int }}
   resources: {{ rancher_monitoring_node_exporter_resources | to_json }}
 
 kube-state-metrics:
