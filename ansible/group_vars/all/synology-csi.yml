@@ -42,6 +42,19 @@ synology_csi_attacher_version: "v4.13.1"
 synology_csi_resizer_version: "v2.3.1"
 # synology_csi_resizer_version: "v2.3.0"
 # synology_csi_resizer_version: "v1.9.3"
+
+# Synology CSI csi-driver container resources (controller and node pods).
+# A CPU limit throttles its short bursts even at low average use. "" omits the limit,
+# and the role removes a CPU limit left on the live workloads by earlier deployments.
+synology_csi_driver_requests_cpu: "25m"
+synology_csi_driver_limits_cpu: ""
+synology_csi_driver_requests_memory: "32Mi"
+synology_csi_driver_limits_memory: "64Mi"
+# Provisioner, attacher, resizer, snapshotter, and node-driver-registrar sidecars.
+synology_csi_sidecar_requests_cpu: "10m"
+synology_csi_sidecar_limits_cpu: "50m"
+synology_csi_sidecar_requests_memory: "32Mi"
+synology_csi_sidecar_limits_memory: "64Mi"
 # csi-driver-nfs configuration (NFS sub-directory provisioning via kubernetes-csi/csi-driver-nfs)
 # Deploys nfs.csi.k8s.io driver via Helm; creates sub-directories in a pre-existing NFS share per PVC
 # See ansible/roles/synology-csi/defaults/main.yml for full variable reference
@@ -53,6 +66,24 @@ csi_nfs_version: "v4.13.6"
 
 csi_nfs_ha_min_replicas: 2
 csi_nfs_non_ha_default_replicas: 1
+
+# csi-driver-nfs container resources.
+csi_nfs_driver_requests_cpu: "10m"
+csi_nfs_driver_limits_cpu: "100m"
+csi_nfs_driver_requests_memory: "32Mi"
+csi_nfs_driver_limits_memory: "128Mi"
+csi_nfs_provisioner_requests_cpu: "10m"
+csi_nfs_provisioner_limits_cpu: "100m"
+csi_nfs_provisioner_requests_memory: "32Mi"
+csi_nfs_provisioner_limits_memory: "128Mi"
+csi_nfs_liveness_requests_cpu: "10m"
+csi_nfs_liveness_limits_cpu: "50m"
+csi_nfs_liveness_requests_memory: "16Mi"
+csi_nfs_liveness_limits_memory: "64Mi"
+csi_nfs_registrar_requests_cpu: "10m"
+csi_nfs_registrar_limits_cpu: "50m"
+csi_nfs_registrar_requests_memory: "16Mi"
+csi_nfs_registrar_limits_memory: "64Mi"
 
 # Sensitive information: maintain actual values as overrides in your private
 # ansible-k3s-cluster-ops repository and encrypt them with Ansible Vault.

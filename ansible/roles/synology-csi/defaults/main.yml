@@ -99,6 +99,11 @@ synology_csi_storage_classes:
 synology_csi_node_driver_image: "synology/synology-csi:{{ synology_csi_version }}"
 synology_csi_controller_image: "synology/synology-csi:{{ synology_csi_version }}"
 
+# csi-driver CPU. A small CPU limit throttles its short bursts even at low average use;
+# "" omits the limit and removes one left by earlier deployments.
+synology_csi_driver_requests_cpu: "25m"
+synology_csi_driver_limits_cpu: ""
+
 # csi-driver-nfs (kubernetes-csi/csi-driver-nfs) for NFS sub-directory provisioning
 # Reference: FR-018, R-014, data-model SynologyCsiConfig.csi_nfs_*
 csi_nfs_enabled: false

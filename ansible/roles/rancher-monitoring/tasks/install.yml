@@ -105,5 +105,7 @@
       global:
         cattle:
           clusterId: local
+      monitoringProxy:
+        resources: "{{ rancher_monitoring_dashboards_proxy_resources }}"
     wait: true
     timeout: 5m

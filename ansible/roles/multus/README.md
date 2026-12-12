@@ -29,7 +29,11 @@ Deploys [Multus CNI](https://github.com/k8snetworkplumbingwg/multus-cni) as a th
 | `multus_cni_bin_dir` | `/var/lib/rancher/k3s/data/current/bin` | k3s CNI binary directory |
 | `multus_log_level` | `error` | Multus log verbosity |
 | `multus_log_to_stderr` | `true` | Log to stderr instead of file |
+| `multus_requests_cpu` / `multus_limits_cpu` | `100m` / `""` | Multus daemon CPU; `""` omits the limit to avoid burst throttling (QoS becomes Burstable) |
+| `multus_requests_memory` / `multus_limits_memory` | `128Mi` / `256Mi` | Multus daemon memory |
 | `multus_dhcp_daemon_enabled` | `true` | Deploy DHCP daemon DaemonSet |
+| `multus_dhcp_daemon_requests_cpu` / `multus_dhcp_daemon_limits_cpu` | `10m` / `100m` | DHCP daemon CPU; `""` omits the limit |
+| `multus_dhcp_daemon_requests_memory` / `multus_dhcp_daemon_limits_memory` | `32Mi` / `64Mi` | DHCP daemon memory |
 | `multus_dhcp_daemon_image` | `alpine:3` | Container image for DHCP daemon initContainer and main container (requires shell + wget) |
 | `multus_cni_plugins_version` | `v1.9.1` | CNI plugins release version — initContainer downloads tarball from GitHub |
 | `multus_vlan_networks` | `[]` | List of VLAN network definitions (see below) |

@@ -54,6 +54,11 @@ rancher_monitoring_node_exporter_resources:
 rancher_monitoring_kube_state_metrics_resources:
   requests: {cpu: "25m", memory: "64Mi"}
   limits: {memory: "256Mi"}
+# Dashboards chart nginx proxy. Helm merges these into the chart's resources, so
+# `cpu: null` removes the chart's 200m CPU limit, which throttles its bursts.
+rancher_monitoring_dashboards_proxy_resources:
+  requests: {cpu: "50m", memory: "64Mi"}
+  limits: {cpu: null, memory: "256Mi"}
 
 # K3s exposes shared API server, etcd, and component metrics on kubelet endpoints too.
 # Keep one copy in the API server scrape; retain unique kubelet/cAdvisor metrics.

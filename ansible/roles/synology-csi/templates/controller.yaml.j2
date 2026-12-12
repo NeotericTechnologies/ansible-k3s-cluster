@@ -29,10 +29,12 @@ spec:
             - --log-level=info
           resources:
             requests:
-              cpu: {{ synology_csi_driver_requests_cpu | default('25m') }}
+              cpu: {{ synology_csi_driver_requests_cpu }}
               memory: {{ synology_csi_driver_requests_memory | default('32Mi') }}
             limits:
-              cpu: {{ synology_csi_driver_limits_cpu | default('100m') }}
+{% if synology_csi_driver_limits_cpu | string | length > 0 %}
+              cpu: {{ synology_csi_driver_limits_cpu }}
+{% endif %}
               memory: {{ synology_csi_driver_limits_memory | default('64Mi') }}
 {% if synology_csi_liveness_probe_enabled %}
           # Complements the dsm-login-reconciler CronJob: this reacts fast to sustained DSM

@@ -164,10 +164,12 @@ spec:
           command: ["/usr/src/multus-cni/bin/multus-daemon"]
           resources:
             requests:
-              cpu: "100m"
+              cpu: "{{ multus_requests_cpu }}"
               memory: "{{ multus_requests_memory }}"
             limits:
-              cpu: "100m"
+{% if multus_limits_cpu | string | length > 0 %}
+              cpu: "{{ multus_limits_cpu }}"
+{% endif %}
               memory: "{{ multus_limits_memory }}"
           securityContext:
             privileged: true
