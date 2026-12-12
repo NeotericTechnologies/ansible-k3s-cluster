@@ -149,6 +149,7 @@
           ansible.builtin.set_fact:
             rancher_monitoring_enabled: true
             rancher_monitoring_prometheus_version: v3.17.0-distroless
+            rancher_monitoring_grafana_version: ""
             component_plan:
               rancher_monitoring:
                 action: none
@@ -159,7 +160,8 @@
                 {%- set version = {
                   'kube_prometheus_stack_chart_version': kube_prometheus_stack_chart_version,
                   'rancher_monitoring_dashboards_chart_version': '111.0.0+up0.1.6',
-                  'rancher_monitoring_prometheus_version': 'v3.16.0-distroless'
+                  'rancher_monitoring_prometheus_version': 'v3.16.0-distroless',
+                  'rancher_monitoring_alertmanager_version': rancher_monitoring_alertmanager_version
                 }.get(probe.item.key, probe.stdout) -%}
                 {%- set _ = results.append(probe | combine({'stdout': version})) -%}
                 {%- endfor -%}

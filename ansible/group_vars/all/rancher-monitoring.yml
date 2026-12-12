@@ -2,13 +2,18 @@
 # Upstream monitoring runtime and Rancher UI integration.
 rancher_monitoring_enabled: false
 
+# https://artifacthub.io/packages/helm/prometheus-community/kube-prometheus-stack
 kube_prometheus_stack_chart_version: "96.2.1"
+# https://charts.rancher.io/index.yaml (find rancher-monitoring-dashboards for your Rancher version)
 rancher_monitoring_dashboards_chart_version: "111.0.0+up0.1.7"
 
-# Optional image tags. Empty uses the versions bundled with kube-prometheus-stack.
-rancher_monitoring_prometheus_version: ""
-rancher_monitoring_grafana_version: ""
-rancher_monitoring_alertmanager_version: ""
+# Image pins. Set a pin to "" to use the tag bundled with kube-prometheus-stack.
+# https://github.com/prometheus/prometheus/releases
+rancher_monitoring_prometheus_version: "v3.17.0-distroless"
+# https://github.com/grafana/grafana/releases
+rancher_monitoring_grafana_version: "13.4.0-distroless"
+# https://github.com/prometheus/alertmanager/releases
+rancher_monitoring_alertmanager_version: "v0.35.1-distroless"
 
 # Prometheus stays single-replica by default, even on an HA control plane.
 rancher_monitoring_ha_min_replicas: 1

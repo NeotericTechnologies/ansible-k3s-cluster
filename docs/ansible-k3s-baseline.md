@@ -470,8 +470,8 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
   pre-existing PVCs is a separate storage operation. The supplied iSCSI class uses reclaim policy
   `Delete`; back up data before deleting a PVC.
 - **Versions:** Set `kube_prometheus_stack_chart_version` and `rancher_monitoring_dashboards_chart_version`
-  independently. Optional `rancher_monitoring_*_version` image tags override Prometheus, Grafana,
-  or Alertmanager without changing the chart pin. Leave them empty to use chart defaults. Use a chart
+  independently. The `rancher_monitoring_*_version` image tags pin Prometheus, Grafana, and
+  Alertmanager independently of the chart. Clear an image pin to use the chart default. Use a chart
   upgrade for Prometheus Operator and CRDs, which are versioned together. Review the
   [upstream upgrade instructions](https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/UPGRADE.md)
   before changing the stack pin.
