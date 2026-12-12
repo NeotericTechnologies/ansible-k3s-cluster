@@ -24,6 +24,9 @@ rancher_monitoring_evaluation_interval: "30s"
 rancher_monitoring_cadvisor_interval: "{{ rancher_monitoring_scrape_interval }}"
 rancher_monitoring_retention: "14d"
 rancher_monitoring_retention_size: "16GiB"
+# Rancher's node detail page hardcodes node-exporter instances as <node-ip>:9796.
+# Node-exporter uses host networking, so this port must be free on every node.
+rancher_monitoring_node_exporter_port: 9796
 
 # Shared PVC class; Prometheus requires a local filesystem, not NFS.
 rancher_monitoring_storage_class: "synology-iscsi-hdd-ext4"
@@ -52,8 +55,8 @@ rancher_monitoring_kube_state_metrics_resources:
   requests: {cpu: "25m", memory: "64Mi"}
   limits: {memory: "256Mi"}
 
-# K3s exposes API server and etcd metrics on kubelet endpoints too.
-# Keep those families only in the API server scrape; retain kubelet/cAdvisor metrics.
+# K3s exposes shared API server, etcd, and component metrics on kubelet endpoints too.
+# Keep one copy in the API server scrape; retain unique kubelet/cAdvisor metrics.
 rancher_monitoring_stack_values_overrides:
   kubelet:
     serviceMonitor:
@@ -65,3 +68,6 @@ rancher_monitoring_stack_values_overrides:
         - action: drop
           sourceLabels: [__name__]
           regex: '(apiserver|etcd)_.*'
+        - action: drop
+          sourceLabels: [__name__]
+          regex: '(scheduler|workqueue|kubelet|rest_client|apiextensions|watch)_.*|kubernetes_feature_enabled'
