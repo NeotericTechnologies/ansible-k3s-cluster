@@ -24,10 +24,17 @@
   become: true
   gather_facts: false
   tasks:
+    # Tagged always: tagged role runs (for example --tags synology) need these
+    # replica targets; otherwise roles fall back to single-replica defaults.
     - name: Resolve topology-aware HA policy
-      ansible.builtin.include_tasks: ../roles/k3s-common/tasks/resolve-ha-policy.yml
+      ansible.builtin.include_tasks:
+        file: ../roles/k3s-common/tasks/resolve-ha-policy.yml
+        apply:
+          tags: ['always']
+      tags: ['always']
 
     - name: Propagate resolved HA targets into role-consumable variables
+      tags: ['always']
       ansible.builtin.set_fact:
         traefik_replicas: "{{ ha_component_policies['traefik'].expected_target | int }}"
         rancher_replicas: "{{ ha_component_policies['rancher'].expected_target | int }}"
