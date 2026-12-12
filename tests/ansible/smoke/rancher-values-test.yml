@@ -1,0 +1,45 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/rancher-values-test.yml
+
+- name: Validate Rancher certificate issuer selection
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../ansible/roles/cert-manager/defaults/main.yml
+    - ../../../ansible/roles/rancher/defaults/main.yml
+  vars:
+    rancher_template: "{{ playbook_dir }}/../../../ansible/roles/rancher/templates/rancher-values.yaml.j2"
+    rendered_values: "{{ lookup('ansible.builtin.template', rancher_template) | from_yaml }}"
+  tasks:
+    - name: Verify default resources leave headroom above Rancher's memory spikes
+      ansible.builtin.assert:
+        that:
+          - rendered_values.resources.requests.memory == '1Gi'
+          - rendered_values.resources.limits.memory == '2Gi'
+
+    - name: Enable cert-manager-managed ingress TLS
+      ansible.builtin.set_fact:
+        cert_manager_enabled: true
+        rancher_tls_source: secret
+
+    - name: Verify default follows the configured production issuer
+      ansible.builtin.assert:
+        that:
+          - rendered_values.ingress.extraAnnotations['cert-manager.io/cluster-issuer'] == 'production-test'
+      vars:
+        cert_manager_production_issuer: production-test
+
+    - name: Verify staging issuer can be selected independently of production
+      ansible.builtin.assert:
+        that:
+          - rendered_values.ingress.extraAnnotations['cert-manager.io/cluster-issuer'] == 'staging-test'
+      vars:
+        cert_manager_staging_issuer: staging-test
+        rancher_cert_manager_issuer: "{{ cert_manager_staging_issuer }}"
+
+    - name: Verify a custom ClusterIssuer can be selected
+      ansible.builtin.assert:
+        that:
+          - rendered_values.ingress.extraAnnotations['cert-manager.io/cluster-issuer'] == 'custom-issuer'
+      vars:
+        rancher_cert_manager_issuer: custom-issuer

@@ -6,7 +6,8 @@ kube_vip_enabled: true
 # (required by kube_vip_egress_gateway_node_selector) -- v1.2.1+ required when kube_vip_egress_enabled: true
 # v1.2.3 fixes a leader-election deadlock for backend-less (zero-endpoint) LoadBalancer
 # Services such as egress-gateway-svc (kube-vip#1668, #1650)
-kube_vip_version: "v1.3.1"
+kube_vip_version: "v1.3.2"
+# kube_vip_version: "v1.3.1"
 # kube_vip_version: "v1.2.4"
 # kube_vip_version: "v1.2.3"
 

@@ -356,6 +356,49 @@ ssh-agent bash
 ssh-add ./.ssh/Private\ SSH\ Key\ -\ Neoteric\ -\ ansible.openssh
 ```
 
+### Read-only cluster diagnostics
+
+Run from the main repository root. Use Ansible rather than direct SSH to node
+names: the private inventory supplies the SSH host and user, even when the node
+name does not resolve locally. Use the `production` ops inventory for the
+production cluster, or the inventory named in the request.
+
+Reuse an authorized SSH agent on the same host or dev container. Check the
+socket provided by the operator, the dedicated `$HOME/.ssh/k3s-diagnostics.sock`,
+or the inherited `SSH_AUTH_SOCK`. If an earlier session used
+`/tmp/copilot-ssh-agent.sock`, check that socket too. Only use a socket owned
+by your user. Set `agent_socket` to the candidate path and verify it has a
+loaded key without printing key details:
+
+```bash
+rtk proxy env SSH_AUTH_SOCK="$agent_socket" ssh-add -l >/dev/null
+```
+
+If no authorized agent is available, ask the operator to start one in a
+terminal on the same host or dev container and load the deployment key. Keep
+that shell open while diagnostics run:
+
+```bash
+rtk proxy ssh-agent -a "$HOME/.ssh/k3s-diagnostics.sock" bash
+rtk proxy ssh-add /path/to/deployment-key
+```
+
+Pass the verified socket explicitly on every agent command; shell exports do
+not carry over between tool calls. Confirm access by listing nodes from the
+first control-plane server with its local k3s kubeconfig:
+
+```bash
+rtk proxy env SSH_AUTH_SOCK="$agent_socket" ansible \
+  -i ansible/default-inventory.yml \
+  -i ../ansible-k3s-cluster-ops/ansible/inventories/production \
+  'k3s_servers[0]' -b -m ansible.builtin.command \
+  -a 'kubectl --kubeconfig=/etc/rancher/k3s/k3s.yaml get nodes'
+```
+
+Treat a request to connect as permission for read-only diagnostics, not to run
+applies, mutating smoke tests, or change cluster or host configuration. Do not
+print private keys, kubeconfigs, or decrypted inventory variables.
+
 ### Provision Core Cluster
 
 ```bash

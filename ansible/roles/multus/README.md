@@ -34,6 +34,31 @@ Deploys [Multus CNI](https://github.com/k8snetworkplumbingwg/multus-cni) as a th
 | `multus_cni_plugins_version` | `v1.9.1` | CNI plugins release version — initContainer downloads tarball from GitHub |
 | `multus_vlan_networks` | `[]` | List of VLAN network definitions (see below) |
 
+## Reviewing CNI Config Version Updates
+
+`multus_cni_config_version` is a CNI **specification** version, not a Multus,
+CNI library, or CNI plugins release version. Before changing it:
+
+- Confirm selected version is a published CNI spec version and is supported by
+  the deployed `multus-shim` and k3s/containerd runtime. CNI spec 1.1.0 adds
+  the `STATUS` command, so verify plugin support when using that spec or newer.
+- Check the shim's supported spec versions, not just its CNI library version.
+  Multus `v4.3.2-thick` [pins CNI library `v1.3.0`](https://github.com/k8snetworkplumbingwg/multus-cni/blob/v4.3.2/go.mod),
+  whose supported spec versions end at `1.1.0`. The shim accepts `STATUS` for
+  configs at `1.1.0` or newer only when it supports the configured version.
+  See the [shim dispatcher](https://github.com/containernetworking/cni/blob/v1.3.0/pkg/skel/skel.go#L315-L336)
+  and [supported versions](https://github.com/containernetworking/cni/blob/v1.3.0/pkg/version/version.go#L25-L39).
+- After applying the Multus role, verify generated `cniVersion` on every node
+  in `00-multus.conf`, plus the Multus daemon ConfigMap and any
+  NetworkAttachmentDefinitions.
+- Confirm every node returns `Ready`, then check Kubernetes events and kubelet
+  logs for `NetworkPluginNotReady` or CNI `STATUS` errors.
+
+This cluster validated `1.1.0`. `1.1.2` is a CNI library release number, not a
+supported spec version for this shim. Configuring it caused
+`plugin version does not allow STATUS` and left all nodes `NotReady`; do not
+assume a higher number is compatible.
+
 ## VLAN Network Definitions
 
 Each entry in `multus_vlan_networks` creates a `NetworkAttachmentDefinition`:
@@ -197,48 +222,63 @@ kubectl exec my-app -- ip addr show net1
 
 ## Smoke Test
 
-A smoke test validates the DHCP daemon and DHCP-based NAD functionality:
+The smoke test validates the DHCP daemon and runs one pod for each deployed DHCP
+NAD and Kubernetes node pair, including control-plane nodes. It binds pods
+directly to the nodes reported by Kubernetes, so scheduling taints and cordons
+do not exclude nodes. Host-local and static IPAM networks are not tested.
 
 ```bash
-ansible-playbook -i tests/ansible/inventories/local tests/ansible/smoke/multus-dhcp-test.yml
+ansible-playbook -i ansible/default-inventory.yml \
+  -i ../ansible-k3s-cluster-ops/ansible/inventories/test-cluster \
+  tests/ansible/smoke/multus-dhcp-test.yml
 ```
 
 ### Inventory Requirements
 
-The smoke test targets `k3s_servers[0]` and requires a working k3s cluster with multus deployed. The inventory at `tests/ansible/inventories/local` must define at least one server node with access to the cluster's kubeconfig:
-
-```ini
-# tests/ansible/inventories/local
-[k3s_servers]
-# For a local single-node cluster:
-localhost ansible_connection=local
-
-# For a remote cluster, replace with actual host:
-# k3s-cp-1 ansible_host=192.168.1.10 ansible_user=admin
-
-[k3s_agents]
-# Include agent nodes if applicable (not required for the smoke test itself)
-
-[k3s_cluster:children]
-k3s_servers
-k3s_agents
-
-[k3s_cluster:vars]
-control_plane_vip=192.168.1.100
-api_port=6443
-```
+The playbook runs `kubectl` on `k3s_servers[0]` using the cluster's kubeconfig.
+Worker nodes need not be listed in the Ansible inventory for the test to cover
+them.
 
 ### Preconditions
 
 - Cluster provisioned with `cluster-core.yml`
 - `cluster-addons.yml` run with `multus_enabled: true` and at least one VLAN network using `ipam_type: dhcp`
-- A DHCP server must be reachable on the configured VLAN for pods to receive addresses
+- Each DHCP VLAN must have a working host interface and a reachable DHCP server on every node
 
 ### What It Validates
 
-- DHCP daemon DaemonSet is running on all nodes
-- At least one DHCP-type NetworkAttachmentDefinition exists
-- A test pod receives a DHCP-assigned IP on its secondary interface
-- initContainer `install-cni-plugins` completed successfully (R-016)
-- `dhcp` binary exists at the expected CNI bin dir path
-- No leftover download artifacts remain in the pod
+- DHCP daemon DaemonSet is fully ready
+- At least one deployed NAD declares DHCP IPAM in its inline CNI configuration
+- Each node/NAD pair gets a DHCP-assigned IP on `net1` for that NAD
+- The DHCP daemon's `install-cni-plugins` initContainer completed (R-016), the
+  CNI binaries exist, and no download artifacts remain (checked on one daemon pod)
+
+All test pods share a four-minute readiness deadline. The playbook prints a
+final pass/fail summary with an aligned table of node/NAD pairs, test pods,
+results, phases, and assigned IPs. The same task fails the playbook if the
+test did not pass. On a readiness failure, the playbook also prints namespace
+warning events. Test namespace and pods are removed after success or failure.
+
+### Troubleshooting DHCP on Cilium-managed VLAN trunks
+
+If the DHCP daemon logs `sendto: no buffer space available`, run
+`cilium-dbg bpf metrics list` in the Cilium agent on the node running the test
+pod. If `VLAN traffic disallowed by VLAN filter` increases on egress during DHCP
+retries, Cilium is dropping the tagged frames before they reach the DHCP server.
+
+When `multus_enabled: true`, the Cilium role defaults to
+`bpf.vlanBypass: [0]` (all VLANs bypass the filter) and
+`rollOutCiliumPods: true`. If drops persist:
+
+- Confirm Cilium was reapplied after Multus was enabled:
+  `kubectl -n kube-system get cm cilium-config -o jsonpath='{.data.vlan-bpf-bypass}'`
+  should print `0` (or your explicit IDs).
+- If you set an explicit `cilium_helm_values.bpf.vlanBypass` list, confirm it
+  includes the VLAN ID of the NAD's host interface
+  (`ip -d link show dev <interface>`). Cilium reads VLAN interfaces only at
+  startup, so VLANs added later need an agent restart.
+
+Reapply `cluster-core.yml --tags cilium` with the cluster's usual inventories
+during a maintenance window. Wait for the Cilium and Multus DaemonSets to be
+ready, then rerun the DHCP smoke test. See the cilium role README,
+"VLAN Traffic for Multus Networks", for details and the explicit allowlist.

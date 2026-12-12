@@ -335,19 +335,40 @@
         - smoke_kube_vip_egress_enabled | bool
         - egress_source_ip.rc == 0
 
-    - name: Inspect Cilium egress SNAT map for smoke test pod
+    - name: Inspect Cilium egress policy map on VIP holder
       ansible.builtin.shell: |
         set -euo pipefail
         pod_ip=$(kubectl get pod -n default egress-gateway-smoke-test -o jsonpath='{.status.podIP}')
         vip_host=$(kubectl get lease kubevip-egress-gateway-svc -n kube-system -o jsonpath='{.spec.holderIdentity}')
-        cilium_pod=$(kubectl get pod -n kube-system -l k8s-app=cilium --field-selector "spec.nodeName=${vip_host}" -o jsonpath='{.items[0].metadata.name}')
-        [[ -n "${pod_ip}" ]]
-        [[ -n "${vip_host}" ]]
-        [[ -n "${cilium_pod}" ]]
-        entry=$(kubectl exec -n kube-system "${cilium_pod}" -- cilium bpf egress list | awk \
-          -v pod_ip="${pod_ip}" \
-          '$1 == pod_ip && $2 == "0.0.0.0/0" { print $1 "|" $4 "|" $3; found=1; exit } END { if (!found) exit 1 }')
-        echo "${entry}"
+        if [[ -z "${pod_ip}" || -z "${vip_host}" ]]; then
+          echo "Smoke pod IP or VIP lease holder is missing" >&2
+          exit 1
+        fi
+        cilium_pod=$(kubectl get pod -n kube-system -l k8s-app=cilium \
+          --field-selector "spec.nodeName=${vip_host}" -o jsonpath='{.items[0].metadata.name}')
+        if [[ -z "${cilium_pod}" ]]; then
+          echo "No Cilium pod found on VIP holder ${vip_host}" >&2
+          exit 1
+        fi
+        # Non-gateway nodes report 0.0.0.0 as their local egress IP.
+        map_output=$(kubectl exec -n kube-system "${cilium_pod}" -- cilium-dbg bpf egress list)
+        current_holder=$(kubectl get lease kubevip-egress-gateway-svc -n kube-system -o jsonpath='{.spec.holderIdentity}')
+        if [[ "${vip_host}" != "${current_holder}" ]]; then
+          echo "VIP holder changed during inspection: ${vip_host} -> ${current_holder}" >&2
+          exit 1
+        fi
+        printf '%s\n' "${map_output}" | awk -v pod_ip="${pod_ip}" '
+          $1 == pod_ip && $2 == "0.0.0.0/0" {
+            print $1 "|" $4 "|" $3
+            found=1
+            exit
+          }
+          END {
+            if (!found) {
+              print "No default-route egress entry for pod " pod_ip > "/dev/stderr"
+              exit 1
+            }
+          }'
       args:
         executable: /bin/bash
       environment:
@@ -357,7 +378,9 @@
       failed_when: false
       retries: 15
       delay: 2
-      until: egress_cilium_snat.rc == 0
+      until: >-
+        egress_cilium_snat.rc == 0 and
+        (egress_cilium_snat.stdout.split('|') | last | trim) == smoke_expected_egress_ip
       when:
         - smoke_kube_vip_egress_enabled | bool
         - egress_source_ip.rc == 0
@@ -372,13 +395,13 @@
         - egress_source_ip.rc == 0
         - egress_cilium_snat.rc == 0
 
-    - name: Assert Cilium SNAT map routes smoke pod through expected egress VIP (FR-013, SC-001)
+    - name: Assert Cilium egress policy selects expected VIP (FR-013, SC-001)
       ansible.builtin.assert:
         that:
           - egress_cilium_snat.rc == 0
           - smoke_observed_egress_ip == smoke_expected_egress_ip
         fail_msg: >-
-          Cilium egress SNAT map did not route the smoke pod through the expected egress IP.
+          Cilium egress policy map on the VIP holder did not select the expected egress IP.
           expected={{ smoke_expected_egress_ip }}, observed={{ smoke_observed_egress_ip | default('<unavailable>') }}.
           stdout={{ egress_cilium_snat.stdout | default('') }}
           stderr={{ egress_cilium_snat.stderr | default('') }}

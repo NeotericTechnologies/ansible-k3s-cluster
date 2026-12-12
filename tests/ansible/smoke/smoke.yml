@@ -59,6 +59,51 @@
       register: control_plane_vip_status
       when: k3s_api_server_fqdn is defined or control_plane_vip is defined
 
+    - name: Collect NTP tracking status from cluster nodes
+      ansible.builtin.command: chronyc tracking
+      delegate_to: "{{ item }}"
+      loop: "{{ groups['k3s_cluster'] | default(groups['k3s_servers']) }}"
+      register: ntp_tracking_results
+      changed_when: false
+      failed_when: false
+
+    - name: Collect NTP synchronization flag from cluster nodes
+      ansible.builtin.command: timedatectl show --property=NTPSynchronized --value
+      delegate_to: "{{ item }}"
+      loop: "{{ groups['k3s_cluster'] | default(groups['k3s_servers']) }}"
+      register: ntp_timedatectl_results
+      changed_when: false
+      failed_when: false
+
+    - name: Build NTP synchronization checks
+      ansible.builtin.set_fact:
+        smoke_ntp_checks: >-
+          {%- set checks = [] -%}
+          {%- for tracking in ntp_tracking_results.results -%}
+          {%- set output = tracking.stdout | default('') -%}
+          {%- set ref_id = output | regex_findall('Reference ID\\s*:\\s*(\\S+)') | default([''], true) | first -%}
+          {%- set server = output | regex_findall('Reference ID\\s*:\\s*\\S+\\s*\\(([^)]*)\\)') | default(['unknown'], true) | first -%}
+          {%- set stratum = output | regex_findall('Stratum\\s*:\\s*(\\d+)') | default(['0'], true) | first | int -%}
+          {%- set offset = output | regex_findall('System time\\s*:\\s*(.*)') | default(['unknown'], true) | first -%}
+          {%- set leap = output | regex_findall('Leap status\\s*:\\s*(.*)') | default(['unknown'], true) | first | trim -%}
+          {%- set synchronized = ntp_timedatectl_results.results[loop.index0].stdout | default('') | trim -%}
+          {%- set passed = tracking.rc | default(1) == 0
+                and leap == 'Normal'
+                and synchronized == 'yes'
+                and ref_id not in ['', '00000000', '7F7F0101']
+                and 1 <= stratum < 16 -%}
+          {%- set _ = checks.append({
+                'node': tracking.item,
+                'passed': passed,
+                'server': server,
+                'stratum': stratum,
+                'offset': offset,
+                'leap': leap,
+                'synchronized': synchronized if synchronized else 'unknown',
+              }) -%}
+          {%- endfor -%}
+          {{- checks -}}
+
     - name: Compute topology classification for smoke validation
       ansible.builtin.set_fact:
         smoke_server_count: "{{ groups['k3s_servers'] | default([]) | length }}"
@@ -104,6 +149,8 @@
             passed: "{{ kubectl_nodes.rc == 0 }}"
           - name: control-plane VIP reachable
             passed: "{{ not (control_plane_vip_status.failed | default(false)) }}"
+          - name: NTP synchronized on all nodes
+            passed: "{{ smoke_ntp_checks | length > 0 and smoke_ntp_checks | rejectattr('passed') | list | length == 0 }}"
           - name: HA targets valid
             passed: true
           - name: non-HA defaults valid
@@ -122,6 +169,17 @@
           Cluster node summary
           ====================
           {{ kubectl_nodes.stdout | default('Node details unavailable') | trim }}
+
+          NTP synchronization summary
+          ===========================
+          {% set ntp_checks = smoke_ntp_checks | default([]) %}
+          {% set ntp_node_width = ([4] + (ntp_checks | map(attribute='node') | map('length') | list)) | max %}
+          {% set ntp_server_width = ([10] + (ntp_checks | map(attribute='server') | map('length') | list)) | max %}
+          {% set ntp_row_format = '%-7s %-' ~ ntp_node_width ~ 's %-' ~ ntp_server_width ~ 's %-7s %-6s %s' %}
+          {{ ntp_row_format | format('STATUS', 'NODE', 'NTP SERVER', 'STRATUM', 'SYNCED', 'OFFSET') }}
+          {% for item in ntp_checks %}
+          {{ ntp_row_format | format('OK' if item.passed else 'FAIL', item.node, item.server, item.stratum, item.synchronized, item.offset) }}
+          {% endfor %}
 
           Component version summary
           ========================

@@ -1,0 +1,85 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/egress-gateway-map-test.yml
+
+- name: Verify egress policy map inspection
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load smoke test map inspection task
+      ansible.builtin.set_fact:
+        map_inspection: >-
+          {{
+            ((lookup('file', playbook_dir ~ '/egress-gateway-test.yml') | from_yaml).0.tasks
+            | selectattr('name', 'equalto', 'Inspect Cilium egress policy map on VIP holder')
+            | first)['ansible.builtin.shell']
+          }}
+
+    - name: Create mock command directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: mock_directory
+
+    - name: Exercise map inspection
+      block:
+        - name: Install mock kubectl
+          ansible.builtin.copy:
+            dest: "{{ mock_directory.path }}/kubectl"
+            mode: "0755"
+            content: |
+              #!/bin/bash
+              set -eu
+              case "$*" in
+                "get pod -n default egress-gateway-smoke-test "*) echo 10.42.0.231 ;;
+                "get lease kubevip-egress-gateway-svc -n kube-system "*)
+                  if [[ "$TEST_SCENARIO" == handoff && -e "$TEST_STATE" ]]; then
+                    echo node-c
+                  else
+                    touch "$TEST_STATE"
+                    echo node-b
+                  fi
+                  ;;
+                "get pod -n kube-system -l k8s-app=cilium --field-selector spec.nodeName=node-b "*)
+                  if [[ "$TEST_SCENARIO" != missing_cilium ]]; then echo cilium-b; fi
+                  ;;
+                "exec -n kube-system cilium-b -- cilium-dbg bpf egress list")
+                  echo "Source IP  Destination CIDR  Egress IP  Gateway IP"
+                  if [[ "$TEST_SCENARIO" != missing_entry ]]; then
+                    echo "10.42.0.231  0.0.0.0/0  192.168.25.2  192.168.25.18"
+                  fi
+                  ;;
+                *) echo "Unexpected kubectl command: $*" >&2; exit 1 ;;
+              esac
+
+        - name: Inspect mocked gateway policy maps
+          ansible.builtin.shell: "{{ map_inspection }}"
+          args:
+            executable: /bin/bash
+          environment:
+            PATH: "{{ mock_directory.path }}:{{ lookup('env', 'PATH') }}"
+            TEST_SCENARIO: "{{ item }}"
+            TEST_STATE: "{{ mock_directory.path }}/{{ item }}"
+          loop:
+            - success
+            - missing_cilium
+            - missing_entry
+            - handoff
+          register: map_results
+          changed_when: false
+          failed_when: false
+
+        - name: Assert holder lookup and failure handling
+          ansible.builtin.assert:
+            that:
+              - map_results.results[0].rc == 0
+              - map_results.results[0].stdout == '10.42.0.231|192.168.25.18|192.168.25.2'
+              - map_results.results[1].rc != 0
+              - "'No Cilium pod found on VIP holder node-b' in map_results.results[1].stderr"
+              - map_results.results[2].rc != 0
+              - "'No default-route egress entry' in map_results.results[2].stderr"
+              - map_results.results[3].rc != 0
+              - "'VIP holder changed during inspection' in map_results.results[3].stderr"
+      always:
+        - name: Remove mock command directory
+          ansible.builtin.file:
+            path: "{{ mock_directory.path }}"
+            state: absent
