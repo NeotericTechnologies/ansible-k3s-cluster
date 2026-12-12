@@ -1,11 +1,11 @@
 ---
 # ansible/roles/rancher-monitoring/tasks/main.yml
-# Purpose: Deploy rancher-monitoring for observability
+# Purpose: Deploy upstream metrics and Rancher dashboards
 # Reference: FR-008
 
-- name: Include rancher-monitoring installation tasks
-  ansible.builtin.include_tasks: install.yml
-  when: rancher_monitoring_enabled | default(false)
+- name: Install Rancher monitoring stack
+  ansible.builtin.import_tasks: install.yml
+  when: rancher_monitoring_enabled | bool
   tags:
     - install
     - monitoring

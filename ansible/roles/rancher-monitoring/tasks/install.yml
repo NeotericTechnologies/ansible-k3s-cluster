@@ -1,52 +1,109 @@
 ---
-# ansible/roles/rancher-monitoring/tasks/install.yml
-# Purpose: Deploy rancher-monitoring via Helm
-# Reference: FR-008
+- name: Validate monitoring chart pins and PVC storage class
+  ansible.builtin.assert:
+    that:
+      - kube_prometheus_stack_chart_version | default('') | length > 0
+      - rancher_monitoring_dashboards_chart_version | default('') | length > 0
+      - rancher_monitoring_storage_class | default('') | trim | length > 0
+    fail_msg: Set both monitoring chart versions and rancher_monitoring_storage_class before enabling monitoring.
 
-- name: Create cattle-monitoring-system namespace
+- name: Inspect monitoring Helm releases before migration
+  ansible.builtin.command: helm list --namespace cattle-monitoring-system --all --output json
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: rancher_monitoring_releases
+  changed_when: false
+  check_mode: false
+
+- name: Block deployment over legacy monitoring
+  ansible.builtin.assert:
+    that:
+      - >-
+        rancher_monitoring_releases.stdout | from_json
+        | rejectattr('status', 'equalto', 'uninstalled')
+        | selectattr('name', 'in', ['rancher-monitoring', 'rancher-monitoring-crd'])
+        | length == 0
+    fail_msg: >-
+      Legacy Rancher Monitoring is still installed. Back up Prometheus and Grafana
+      data, then follow Rancher's monitoring migration guide before deploying the
+      new charts. This role does not remove legacy releases or PVCs.
+
+- name: Verify monitoring PVC storage class exists
+  kubernetes.core.k8s_info:
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: "{{ rancher_monitoring_storage_class }}"
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+  register: rancher_monitoring_storage
+  when: not ansible_check_mode
+
+- name: Require a configured storage provider for monitoring
+  ansible.builtin.assert:
+    that:
+      - rancher_monitoring_storage.resources | length == 1
+    fail_msg: >-
+      StorageClass {{ rancher_monitoring_storage_class }} does not exist.
+      Install its provisioner and StorageClass before deploying monitoring.
+  when: not ansible_check_mode
+
+- name: Deploy upstream kube-prometheus-stack
+  kubernetes.core.helm:
+    name: kube-prometheus-stack
+    chart_ref: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+    chart_version: "{{ kube_prometheus_stack_chart_version }}"
+    release_namespace: cattle-monitoring-system
+    create_namespace: true
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    values: >-
+      {{ (lookup('ansible.builtin.template', 'monitoring-values.yaml.j2') | from_yaml)
+         | combine(rancher_monitoring_stack_values_overrides, recursive=true) }}
+    wait: true
+    timeout: 10m
+
+- name: Wait for monitoring StatefulSets to be ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ item.name }}"
+    namespace: cattle-monitoring-system
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+  register: rancher_monitoring_statefulset
+  retries: 40
+  delay: 15
+  until:
+    - rancher_monitoring_statefulset.resources | length == 1
+    - (rancher_monitoring_statefulset.resources[0].status.readyReplicas | default(0) | int) >= (item.replicas | int)
+    - >-
+      rancher_monitoring_statefulset.resources[0].status.currentRevision | default('') ==
+      rancher_monitoring_statefulset.resources[0].status.updateRevision | default('')
+  loop:
+    - {name: prometheus-kube-prometheus-stack-prometheus, replicas: "{{ rancher_monitoring_replicas }}"}
+    - {name: alertmanager-kube-prometheus-stack-alertmanager, replicas: "{{ rancher_monitoring_alertmanager_replicas }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  when: not ansible_check_mode
+
+- name: Ensure Rancher dashboard namespace exists
   kubernetes.core.k8s:
     api_version: v1
     kind: Namespace
-    name: cattle-monitoring-system
+    name: cattle-dashboards
     state: present
     kubeconfig: /etc/rancher/k3s/k3s.yaml
 
-- name: Generate monitoring Helm values
-  ansible.builtin.template:
-    src: monitoring-values.yaml.j2
-    dest: /tmp/monitoring-values.yaml
-    mode: '0644'
-
-- name: Install rancher-monitoring via Helm
-  ansible.builtin.shell: |
-    helm repo add rancher-charts https://charts.rancher.io
-    helm repo update
-    helm upgrade --install rancher-monitoring rancher-charts/rancher-monitoring \
-      --namespace cattle-monitoring-system \
-      --values /tmp/monitoring-values.yaml \
-      --version {{ rancher_monitoring_version }}
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-  register: monitoring_install
-  changed_when: "'deployed' in monitoring_install.stdout or 'upgraded' in monitoring_install.stdout"
-
-- name: Clean up temporary values file
-  ansible.builtin.file:
-    path: /tmp/monitoring-values.yaml
-    state: absent
-
-- name: Wait for rancher-monitoring to be ready
-  kubernetes.core.k8s_info:
-    api_version: apps/v1
-    kind: Deployment
-    namespace: cattle-monitoring-system
+- name: Deploy Rancher Monitoring Dashboards
+  kubernetes.core.helm:
+    name: rancher-monitoring-dashboards
+    chart_ref: oci://registry.suse.com/rancher/catalog/rancher-monitoring-dashboards
+    chart_version: "{{ rancher_monitoring_dashboards_chart_version }}"
+    release_namespace: cattle-monitoring-system
+    create_namespace: false
     kubeconfig: /etc/rancher/k3s/k3s.yaml
-    label_selectors:
-      - app.kubernetes.io/name=grafana
-  register: monitoring_deploy
-  retries: 20
-  delay: 30
-  until: >-
-    (monitoring_deploy.resources | default([]) | length) > 0 and
-    (monitoring_deploy.resources[0].status.availableReplicas | default(0) | int) >= 1
-  changed_when: false
+    values:
+      dashboardArtifacts:
+        useExistingNamespace: true
+      global:
+        cattle:
+          clusterId: local
+    wait: true
+    timeout: 5m

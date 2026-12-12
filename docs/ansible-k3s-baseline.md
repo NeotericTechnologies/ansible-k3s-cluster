@@ -130,7 +130,7 @@ Topology-aware HA targets are defined alongside corresponding component versions
 | cert-manager | `cert_manager_version` | `cert_manager_ha_min_replicas` | `cert_manager_non_ha_default_replicas` |
 | multus | `multus_version` | `multus_ha_min_replicas` | `multus_non_ha_default_replicas` |
 | Rancher | `rancher_version` | `rancher_ha_min_replicas` | `rancher_non_ha_default_replicas` |
-| rancher-monitoring | `rancher_monitoring_version` | `rancher_monitoring_ha_min_replicas` | `rancher_monitoring_non_ha_default_replicas` |
+| Prometheus | `kube_prometheus_stack_chart_version` | `rancher_monitoring_ha_min_replicas` | `rancher_monitoring_non_ha_default_replicas` |
 | Traefik | n/a (k3s managed) | `traefik_ha_min_replicas` | `traefik_non_ha_default_replicas` |
 | Synology CSI | `synology_csi_version` | `synology_csi_ha_min_replicas` | `synology_csi_non_ha_default_replicas` |
 | csi-driver-nfs | `csi_nfs_version` | `csi_nfs_ha_min_replicas` | `csi_nfs_non_ha_default_replicas` |
@@ -145,7 +145,7 @@ Topology-aware HA targets are defined alongside corresponding component versions
 | multus | `multus_enabled=true` in HA topology | At least configured HA target replicas |
 | Traefik | `traefik_enabled=true` in HA topology | At least 2 available replicas |
 | Rancher | `rancher_enabled=true` in HA topology | At least configured HA target replicas |
-| rancher-monitoring | `rancher_monitoring_enabled=true` in HA topology | At least configured HA target replicas |
+| Prometheus | `rancher_monitoring_enabled=true` in HA topology | At least configured target (one replica by default) |
 | Synology CSI | `synology_csi_enabled=true` in HA topology | At least configured HA target replicas |
 
 ## Critical Subset Validation Procedure
@@ -297,7 +297,7 @@ ansible-playbook -i inventories/prod/hosts.ini playbooks/cluster-core.yml
 - cert-manager: TLS certificate management with DNS-01
 - multus: Secondary pod networking (VLANs)
 - Rancher: Cluster management UI
-- rancher-monitoring: Prometheus + Grafana
+- kube-prometheus-stack: Prometheus, Grafana, and Alertmanager, with Rancher Monitoring Dashboards for the Rancher UI
 - Traefik: Ingress controller (LoadBalancer)
 - Synology CSI: NAS persistent storage
 
@@ -443,6 +443,47 @@ synology_csi_storage_classes:
 ```
 
 `location` must be a DSM volume root path (for example `/volume1` or `/volume2`). Do not use subfolder paths such as `/volume1/my-share`.
+
+### Rancher Monitoring Configuration
+
+Enable `rancher_monitoring_enabled` in the inventory to install `kube-prometheus-stack` followed by
+`rancher-monitoring-dashboards` in `cattle-monitoring-system`. Monitoring stays disabled by default.
+The playbooks install Synology CSI first when enabled. For an existing cluster and settings-only changes,
+run `cluster-addons.yml --tags monitoring` once the storage class and Rancher are available.
+
+See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for inventory overrides:
+
+- **Footprint:** One Prometheus, Grafana, and Alertmanager replica by default. Global scrape
+  and rule evaluation intervals are 30 seconds, as is the cAdvisor scrape interval. Dedicated etcd,
+  controller-manager, scheduler, and kube-proxy scrapes and their rule groups are off for K3s.
+  Core Kubernetes dashboards, exporters, and alerts stay enabled. Adjust resource requests, memory
+  limits, and intervals based on measured peaks. Use `rancher_monitoring_stack_values_overrides`
+  for advanced settings such as metric relabeling; keep the release and service names unchanged
+  for the Rancher proxy and readiness checks.
+- **Storage:** Prometheus uses a 20 GiB `ReadWriteOnce` PVC on `synology-iscsi-hdd-ext4`, with 14-day
+  retention and a 16 GiB retention-size threshold. The size threshold can shorten actual retention.
+  This is a starting point for small clusters, not a guarantee. Monitor ingestion and disk use
+  before raising retention. Override `rancher_monitoring_storage_class` if that class does not
+  exist, or switch to `synology-iscsi-ssd-ext4` if sustained disk latency or compaction warrants it.
+  [NFS is not supported for the Prometheus database](https://prometheus.io/docs/prometheus/latest/storage/#operational-aspects).
+  Grafana and Alertmanager PVCs are optional and use the same class by default. Resizing or moving
+  pre-existing PVCs is a separate storage operation. The supplied iSCSI class uses reclaim policy
+  `Delete`; back up data before deleting a PVC.
+- **Versions:** Set `kube_prometheus_stack_chart_version` and `rancher_monitoring_dashboards_chart_version`
+  independently. Optional `rancher_monitoring_*_version` image tags override Prometheus, Grafana,
+  or Alertmanager without changing the chart pin. Leave them empty to use chart defaults. Use a chart
+  upgrade for Prometheus Operator and CRDs, which are versioned together. Review the
+  [upstream upgrade instructions](https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/UPGRADE.md)
+  before changing the stack pin.
+
+Grafana allows anonymous Viewer access for the Rancher embed. Keep it internal to the cluster and
+use Rancher's authenticated UI; do not expose the bundled Grafana service directly.
+
+**Migrating legacy monitoring:** Back up Prometheus data and Grafana dashboards first. Follow
+[Rancher's migration guide](https://ranchermanager.docs.rancher.com/v2.16/integrations-in-rancher/monitoring-and-alerting/#_migrating_from_rancher-monitoring_to_rancher_monitoring_dashboards)
+to remove the legacy `rancher-monitoring` and, if present, `rancher-monitoring-crd` releases. Then
+rerun the deployment. The role blocks co-installation and never removes legacy releases or PVCs.
+The old `rancher_monitoring_version` override does not select either new chart.
 
 ### cert-manager Configuration
 

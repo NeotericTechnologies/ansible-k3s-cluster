@@ -86,8 +86,8 @@
               - version_audit_live_versions.helm_diff_plugin_version == expected_helm_diff_version
               - (version_audit_checks | selectattr('name', 'equalto', 'helm_diff_plugin_version') | first).status == 'OK'
               - (version_audit_checks | selectattr('name', 'equalto', 'smoke_test_image') | first).status == 'DIFF'
-              - (version_audit_checks | selectattr('name', 'equalto', 'rancher_monitoring_version') | first).live == 'Not selected for install'
-              - (version_audit_checks | selectattr('name', 'equalto', 'rancher_monitoring_version') | first).status == 'SKIP'
+              - (version_audit_checks | selectattr('name', 'equalto', 'kube_prometheus_stack_chart_version') | first).status == 'SKIP'
+              - (version_audit_checks | selectattr('name', 'equalto', 'rancher_monitoring_dashboards_chart_version') | first).status == 'SKIP'
               - (version_audit_checks | selectattr('name', 'equalto', 'multus_version') | first).status == 'DIFF'
               - (version_audit_checks | selectattr('name', 'equalto', 'multus_dhcp_daemon_image') | first).status == 'SKIP'
               - (version_audit_checks | selectattr('name', 'equalto', 'synology_csi_node_driver_version') | first).status == 'SKIP'
@@ -144,6 +144,47 @@
             that:
               - version_audit_live_versions.helm_diff_plugin_version == 'Not installed'
               - (version_audit_checks | selectattr('name', 'equalto', 'helm_diff_plugin_version') | first).status == 'DIFF'
+
+        - name: Model updated monitoring dependencies with an unchanged upstream chart
+          ansible.builtin.set_fact:
+            rancher_monitoring_enabled: true
+            rancher_monitoring_prometheus_version: v3.17.0-distroless
+            component_plan:
+              rancher_monitoring:
+                action: none
+            version_audit_probe_results:
+              results: >-
+                {%- set results = [] -%}
+                {%- for probe in version_audit_probe_results.results -%}
+                {%- set version = {
+                  'kube_prometheus_stack_chart_version': kube_prometheus_stack_chart_version,
+                  'rancher_monitoring_dashboards_chart_version': '111.0.0+up0.1.6',
+                  'rancher_monitoring_prometheus_version': 'v3.16.0-distroless'
+                }.get(probe.item.key, probe.stdout) -%}
+                {%- set _ = results.append(probe | combine({'stdout': version})) -%}
+                {%- endfor -%}
+                {{- results -}}
+
+        - name: Read version status for both monitoring charts and image overrides
+          ansible.builtin.include_tasks: "{{ fixture_dir.path }}/versions.yml"
+
+        - name: Limit version dependency fixture to monitoring
+          ansible.builtin.set_fact:
+            version_audit_checks: >-
+              {{ version_audit_checks | selectattr('name', 'match', '^(kube_prometheus_stack|rancher_monitoring)_') | list }}
+
+        - name: Schedule deployment using monitoring version drift
+          ansible.builtin.include_tasks: ../../../ansible/playbooks/includes/apply-version-dependencies.yml
+
+        - name: Verify dashboard and explicit image drift reconcile the monitoring role
+          ansible.builtin.assert:
+            that:
+              - (version_audit_checks | selectattr('name', 'equalto', 'kube_prometheus_stack_chart_version') | first).status == 'OK'
+              - (version_audit_checks | selectattr('name', 'equalto', 'rancher_monitoring_grafana_version') | first).status == 'SKIP'
+              - component_plan.rancher_monitoring.action == 'upgrade'
+              - >-
+                component_plan.rancher_monitoring.dependency_triggered_by ==
+                ['rancher_monitoring_dashboards_chart_version', 'rancher_monitoring_prometheus_version']
       always:
         - name: Remove temporary version reporting fixture
           ansible.builtin.file:

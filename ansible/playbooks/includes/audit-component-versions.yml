@@ -7,6 +7,11 @@
     executable: /bin/bash
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  vars:
+    version_audit_monitoring_chart_command: >-
+      helm list --deployed -n cattle-monitoring-system -o json
+      | python3 -c 'import json,sys; name=sys.argv[1];
+      print(next((r["chart"].removeprefix(name + "-") for r in json.load(sys.stdin) if r["name"] == name), ""))'
   loop:
     - key: k3s_version
       command: "k3s --version | head -n1 | awk '{print $3}'"
@@ -38,10 +43,25 @@
       command: "kubectl get ds multus-dhcp-daemon -n kube-system -o jsonpath='{.spec.template.spec.initContainers[0].command[2]}' | sed -n 's/.*DESIRED_VERSION=\"\\([^\"]*\\)\".*/\\1/p'"
     - key: rancher_version
       command: "kubectl get deploy rancher -n cattle-system -o jsonpath='{.spec.template.spec.containers[0].image}' | sed -E 's/.*:v?([0-9]+\\.[0-9]+\\.[0-9]+).*/\\1/'"
-    - key: rancher_monitoring_version
+    - key: kube_prometheus_stack_chart_version
+      command: "{{ version_audit_monitoring_chart_command }} kube-prometheus-stack"
+    - key: rancher_monitoring_dashboards_chart_version
+      command: "{{ version_audit_monitoring_chart_command }} rancher-monitoring-dashboards"
+    - key: rancher_monitoring_prometheus_version
       command: >-
-        helm list -n cattle-monitoring-system -o json
-        | python3 -c 'import json,sys; print(next((r["chart"].replace("rancher-monitoring-", "", 1) for r in json.load(sys.stdin) if r["name"] == "rancher-monitoring"), ""))'
+        kubectl get sts prometheus-kube-prometheus-stack-prometheus -n cattle-monitoring-system
+        -o jsonpath='{.spec.template.spec.containers[?(@.name=="prometheus")].image}'
+        | sed -E 's|.*/[^/]+:([^@]+).*|\1|'
+    - key: rancher_monitoring_grafana_version
+      command: >-
+        kubectl get deploy kube-prometheus-stack-grafana -n cattle-monitoring-system
+        -o jsonpath='{.spec.template.spec.containers[?(@.name=="grafana")].image}'
+        | sed -E 's|.*/[^/]+:([^@]+).*|\1|'
+    - key: rancher_monitoring_alertmanager_version
+      command: >-
+        kubectl get sts alertmanager-kube-prometheus-stack-alertmanager -n cattle-monitoring-system
+        -o jsonpath='{.spec.template.spec.containers[?(@.name=="alertmanager")].image}'
+        | sed -E 's|.*/[^/]+:([^@]+).*|\1|'
     - key: traefik_version
       command: "kubectl get deploy traefik -n kube-system -o jsonpath='{.spec.template.spec.containers[0].image}' | sed -E 's/.*:(v[0-9]+\\.[0-9]+\\.[0-9]+).*/\\1/'"
     - key: synology_csi_version
@@ -185,10 +205,30 @@
         enabled: "{{ rancher_enabled | default(false) | bool }}"
         desired: "{{ rancher_version }}"
         live: "{{ version_audit_live_versions.rancher_version | trim }}"
-      - name: rancher_monitoring_version
+      - name: kube_prometheus_stack_chart_version
         enabled: "{{ rancher_monitoring_enabled | default(false) | bool }}"
-        desired: "{{ rancher_monitoring_version }}"
-        live: "{{ version_audit_live_versions.rancher_monitoring_version | trim }}"
+        desired: "{{ kube_prometheus_stack_chart_version }}"
+        live: "{{ version_audit_live_versions.kube_prometheus_stack_chart_version | trim }}"
+      - name: rancher_monitoring_dashboards_chart_version
+        enabled: "{{ rancher_monitoring_enabled | default(false) | bool }}"
+        desired: "{{ rancher_monitoring_dashboards_chart_version }}"
+        live: "{{ version_audit_live_versions.rancher_monitoring_dashboards_chart_version | trim }}"
+        parent_component: rancher_monitoring
+      - name: rancher_monitoring_prometheus_version
+        enabled: "{{ rancher_monitoring_enabled | default(false) | bool and rancher_monitoring_prometheus_version | length > 0 }}"
+        desired: "{{ rancher_monitoring_prometheus_version }}"
+        live: "{{ version_audit_live_versions.rancher_monitoring_prometheus_version | trim }}"
+        parent_component: rancher_monitoring
+      - name: rancher_monitoring_grafana_version
+        enabled: "{{ rancher_monitoring_enabled | default(false) | bool and rancher_monitoring_grafana_version | length > 0 }}"
+        desired: "{{ rancher_monitoring_grafana_version }}"
+        live: "{{ version_audit_live_versions.rancher_monitoring_grafana_version | trim }}"
+        parent_component: rancher_monitoring
+      - name: rancher_monitoring_alertmanager_version
+        enabled: "{{ rancher_monitoring_enabled | default(false) | bool and rancher_monitoring_alertmanager_version | length > 0 }}"
+        desired: "{{ rancher_monitoring_alertmanager_version }}"
+        live: "{{ version_audit_live_versions.rancher_monitoring_alertmanager_version | trim }}"
+        parent_component: rancher_monitoring
       - name: traefik_version
         enabled: "{{ traefik_enabled | default(true) | bool }}"
         desired: "{{ traefik_version }}"
