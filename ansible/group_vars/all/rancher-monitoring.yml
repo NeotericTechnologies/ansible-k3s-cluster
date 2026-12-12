@@ -52,5 +52,16 @@ rancher_monitoring_kube_state_metrics_resources:
   requests: {cpu: "25m", memory: "64Mi"}
   limits: {memory: "256Mi"}
 
-# Optional upstream Helm values for advanced tuning (e.g. metric relabeling).
-rancher_monitoring_stack_values_overrides: {}
+# K3s exposes API server and etcd metrics on kubelet endpoints too.
+# Keep those families only in the API server scrape; retain kubelet/cAdvisor metrics.
+rancher_monitoring_stack_values_overrides:
+  kubelet:
+    serviceMonitor:
+      metricRelabelings:
+        # Helm replaces lists, so preserve the chart's storage histogram filter.
+        - action: drop
+          sourceLabels: [__name__, le]
+          regex: '(csi_operations|storage_operation_duration)_seconds_bucket;(0.25|2.5|15|25|120|600)(\.0)?'
+        - action: drop
+          sourceLabels: [__name__]
+          regex: '(apiserver|etcd)_.*'

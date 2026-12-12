@@ -458,7 +458,11 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
   controller-manager, scheduler, and kube-proxy scrapes and their rule groups are off for K3s.
   Core Kubernetes dashboards, exporters, and alerts stay enabled. Adjust resource requests, memory
   limits, and intervals based on measured peaks. Use `rancher_monitoring_stack_values_overrides`
-  for advanced settings such as metric relabeling; keep the release and service names unchanged
+  for advanced settings such as metric relabeling. Its default kubelet filter drops duplicate
+  `apiserver_*` and `etcd_*` metrics, keeping those families in the API server scrape without
+  removing kubelet or cAdvisor metrics. It preserves the chart's existing storage histogram filter.
+  Keep these filters when extending the override map; inventory overrides can replace it.
+  Keep the release and service names unchanged
   for the Rancher proxy and readiness checks.
 - **Storage:** Prometheus uses a 20 GiB `ReadWriteOnce` PVC on `synology-iscsi-hdd-ext4`, with 14-day
   retention and a 16 GiB retention-size threshold. The size threshold can shorten actual retention.
