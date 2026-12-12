@@ -1,13 +1,51 @@
 ---
-# rancher-monitoring configuration (when enabled)
+# Upstream monitoring runtime and Rancher UI integration.
 rancher_monitoring_enabled: false
 
-# Helm chart version for rancher-monitoring
-rancher_monitoring_version: "110.0.3+up80.9.1-rancher.24"
-# rancher_monitoring_version: "110.0.2"
-# rancher_monitoring_version: "110.0.1"
-# rancher_monitoring_version: "103.0.3"
+kube_prometheus_stack_chart_version: "96.2.1"
+rancher_monitoring_dashboards_chart_version: "111.0.0+up0.1.7"
 
-rancher_monitoring_ha_min_replicas: 2
+# Optional image tags. Empty uses the versions bundled with kube-prometheus-stack.
+rancher_monitoring_prometheus_version: ""
+rancher_monitoring_grafana_version: ""
+rancher_monitoring_alertmanager_version: ""
+
+# Prometheus stays single-replica by default, even on an HA control plane.
+rancher_monitoring_ha_min_replicas: 1
 rancher_monitoring_non_ha_default_replicas: 1
-rancher_monitoring_retention: "7d"
+rancher_monitoring_alertmanager_replicas: 1
+rancher_monitoring_scrape_interval: "30s"
+rancher_monitoring_evaluation_interval: "30s"
+rancher_monitoring_cadvisor_interval: "{{ rancher_monitoring_scrape_interval }}"
+rancher_monitoring_retention: "14d"
+rancher_monitoring_retention_size: "16GiB"
+
+# Shared PVC class; Prometheus requires a local filesystem, not NFS.
+rancher_monitoring_storage_class: "synology-iscsi-hdd-ext4"
+rancher_monitoring_prometheus_storage_size: "20Gi"
+rancher_monitoring_grafana_persistence: false
+rancher_monitoring_grafana_storage_size: "2Gi"
+rancher_monitoring_alertmanager_persistence: false
+rancher_monitoring_alertmanager_storage_size: "1Gi"
+
+rancher_monitoring_prometheus_resources:
+  requests: {cpu: "250m", memory: "1Gi"}
+  limits: {memory: "2Gi"}
+rancher_monitoring_grafana_resources:
+  requests: {cpu: "50m", memory: "128Mi"}
+  limits: {memory: "512Mi"}
+rancher_monitoring_alertmanager_resources:
+  requests: {cpu: "25m", memory: "64Mi"}
+  limits: {memory: "256Mi"}
+rancher_monitoring_operator_resources:
+  requests: {cpu: "50m", memory: "128Mi"}
+  limits: {memory: "512Mi"}
+rancher_monitoring_node_exporter_resources:
+  requests: {cpu: "25m", memory: "32Mi"}
+  limits: {memory: "128Mi"}
+rancher_monitoring_kube_state_metrics_resources:
+  requests: {cpu: "25m", memory: "64Mi"}
+  limits: {memory: "256Mi"}
+
+# Optional upstream Helm values for advanced tuning (e.g. metric relabeling).
+rancher_monitoring_stack_values_overrides: {}

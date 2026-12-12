@@ -1,65 +1,117 @@
 ---
-# rancher-monitoring Helm values template
-# Reference: FR-008
+crds:
+  upgradeJob:
+    enabled: true
+    forceConflicts: false
+    image:
+      busybox:
+        tag: "1.37.0"
 
 prometheus:
   prometheusSpec:
-    replicas: {{ rancher_monitoring_replicas | default(1) }}
-    retention: {{ rancher_monitoring_retention | default('7d') }}
-    resources:
-      requests:
-        cpu: {{ rancher_monitoring_prometheus_cpu | default('250m') }}
-        memory: {{ rancher_monitoring_prometheus_memory | default('750Mi') }}
-      limits:
-        cpu: {{ rancher_monitoring_prometheus_limits_cpu | default('500m') }}
-        memory: {{ rancher_monitoring_prometheus_limits_memory | default('1Gi') }}
-{% if rancher_monitoring_scrape_targets_overrides | default({}) | length > 0 %}
+    replicas: {{ rancher_monitoring_replicas | int }}
+    scrapeInterval: {{ rancher_monitoring_scrape_interval | to_json }}
+    evaluationInterval: {{ rancher_monitoring_evaluation_interval | to_json }}
+    retention: {{ rancher_monitoring_retention | to_json }}
+    retentionSize: {{ rancher_monitoring_retention_size | to_json }}
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources: {{ rancher_monitoring_prometheus_resources | to_json }}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: {{ rancher_monitoring_storage_class | to_json }}
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: {{ rancher_monitoring_prometheus_storage_size | to_json }}
+{% if rancher_monitoring_prometheus_version | length > 0 %}
+    image:
+      tag: {{ rancher_monitoring_prometheus_version | to_json }}
+{% endif %}
+{% if rancher_monitoring_scrape_targets_overrides | length > 0 %}
     additionalScrapeConfigs:
 {% for target in rancher_monitoring_scrape_targets_overrides %}
-    - job_name: "{{ target.job_name }}"
-      static_configs:
-      - targets: {{ target.targets | to_json }}
+      - job_name: {{ target.job_name | to_json }}
+        static_configs:
+          - targets: {{ target.targets | to_json }}
 {% endfor %}
 {% endif %}
 
 grafana:
-  enabled: true
-  replicas: {{ rancher_monitoring_replicas | default(1) }}
+  resources: {{ rancher_monitoring_grafana_resources | to_json }}
+{% if rancher_monitoring_grafana_version | length > 0 %}
+  image:
+    tag: {{ rancher_monitoring_grafana_version | to_json }}
+{% endif %}
+  grafana.ini:
+    security:
+      allow_embedding: true
+    auth:
+      disable_login_form: false
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    dashboards:
+      default_home_dashboard_path: /tmp/dashboards/rancher-default-home.json
+    users:
+      auto_assign_org_role: Viewer
   persistence:
-    enabled: {{ rancher_monitoring_grafana_persistence | default(false) | lower }}
-  resources:
-    requests:
-      cpu: {{ rancher_monitoring_grafana_cpu | default('50m') }}
-      memory: {{ rancher_monitoring_grafana_memory | default('128Mi') }}
-    limits:
-      cpu: {{ rancher_monitoring_grafana_limits_cpu | default('200m') }}
-      memory: {{ rancher_monitoring_grafana_limits_memory | default('256Mi') }}
+    enabled: {{ rancher_monitoring_grafana_persistence | bool | lower }}
+    storageClassName: {{ rancher_monitoring_storage_class | to_json }}
+    size: {{ rancher_monitoring_grafana_storage_size | to_json }}
+{% if rancher_monitoring_grafana_persistence | bool %}
+  deploymentStrategy:
+    type: Recreate
+{% endif %}
 
 alertmanager:
   alertmanagerSpec:
-    resources:
-      requests:
-        cpu: {{ rancher_monitoring_alertmanager_cpu | default('25m') }}
-        memory: {{ rancher_monitoring_alertmanager_memory | default('64Mi') }}
-      limits:
-        cpu: {{ rancher_monitoring_alertmanager_limits_cpu | default('100m') }}
-        memory: {{ rancher_monitoring_alertmanager_limits_memory | default('128Mi') }}
+    replicas: {{ rancher_monitoring_alertmanager_replicas | int }}
+    resources: {{ rancher_monitoring_alertmanager_resources | to_json }}
+{% if rancher_monitoring_alertmanager_version | length > 0 %}
+    image:
+      tag: {{ rancher_monitoring_alertmanager_version | to_json }}
+{% endif %}
+{% if rancher_monitoring_alertmanager_persistence | bool %}
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: {{ rancher_monitoring_storage_class | to_json }}
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: {{ rancher_monitoring_alertmanager_storage_size | to_json }}
+{% endif %}
+
+prometheusOperator:
+  resources: {{ rancher_monitoring_operator_resources | to_json }}
 
 prometheus-node-exporter:
-  resources:
-    requests:
-      cpu: {{ rancher_monitoring_node_exporter_cpu | default('25m') }}
-      memory: {{ rancher_monitoring_node_exporter_memory | default('32Mi') }}
-    limits:
-      cpu: {{ rancher_monitoring_node_exporter_limits_cpu | default('50m') }}
-      memory: {{ rancher_monitoring_node_exporter_limits_memory | default('64Mi') }}
+  hostRootFsMount:
+    enabled: false
+  resources: {{ rancher_monitoring_node_exporter_resources | to_json }}
 
 kube-state-metrics:
-  resources:
-    requests:
-      cpu: {{ rancher_monitoring_kube_state_metrics_cpu | default('25m') }}
-      memory: {{ rancher_monitoring_kube_state_metrics_memory | default('64Mi') }}
-    limits:
-      cpu: {{ rancher_monitoring_kube_state_metrics_limits_cpu | default('100m') }}
-      memory: {{ rancher_monitoring_kube_state_metrics_limits_memory | default('128Mi') }}
+  resources: {{ rancher_monitoring_kube_state_metrics_resources | to_json }}
 
+kubelet:
+  serviceMonitor:
+    cAdvisorInterval: {{ rancher_monitoring_cadvisor_interval | to_json }}
+
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false

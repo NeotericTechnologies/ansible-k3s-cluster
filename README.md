@@ -15,7 +15,7 @@ A constitutional Ansible repository for managing the complete lifecycle of k3s K
 - **cert-manager**: Provider-agnostic DNS-01 certificate issuers (Cloudflare, Route53, etc.)
 - **multus CNI**: VLAN-based secondary pod networking
 - **Rancher**: Web-based cluster management and monitoring
-- **rancher-monitoring**: Prometheus + Grafana observability stack
+- **Monitoring**: Upstream Prometheus + Grafana with [Rancher dashboards](docs/ansible-k3s-baseline.md#rancher-monitoring-configuration)
 - **Traefik**: Ingress controller with LoadBalancer integration
 - **Synology CSI**: Persistent storage from Synology NAS (optional)
 
@@ -540,7 +540,7 @@ ansible-playbook -i ansible/default-inventory.yml -i ../ansible-k3s-cluster-ops/
 ### Add-ons Strategy
 
 - **Conditional Deployment**: Enable/disable via `*_enabled` flags in the corresponding files under `group_vars/all/`
-- **Helm-Based**: Rancher, rancher-monitoring use Helm charts
+- **Helm-Based**: Rancher, kube-prometheus-stack, and Rancher Monitoring Dashboards use Helm charts
 - **kubectl-Based**: cert-manager, multus, kube-vip use manifests
 - **Provider-Agnostic**: cert-manager DNS-01 supports multiple providers via credentials
 

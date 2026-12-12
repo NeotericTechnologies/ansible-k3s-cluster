@@ -81,14 +81,6 @@
         fail_msg: "rancher_version must be defined when rancher_enabled=true"
       when: rancher_enabled | default(false)
 
-    - name: Validate rancher-monitoring version variable when enabled
-      ansible.builtin.assert:
-        that:
-          - rancher_monitoring_version is defined
-          - rancher_monitoring_version | length > 0
-        fail_msg: "rancher_monitoring_version must be defined when rancher_monitoring_enabled=true"
-      when: rancher_monitoring_enabled | default(false)
-
     - name: Validate Synology CSI version variable when enabled
       ansible.builtin.assert:
         that:
@@ -133,15 +125,6 @@
       tags: ['rancher', 'management']
       when: rancher_enabled | default(false)
 
-- name: Deploy rancher-monitoring
-  hosts: k3s_servers[0]
-  become: true
-  gather_facts: false
-  roles:
-    - role: rancher-monitoring
-      tags: ['monitoring', 'observability']
-      when: rancher_monitoring_enabled | default(false)
-
 - name: Ensure iSCSI initiator prerequisites on all nodes
   hosts: k3s_cluster
   become: true
@@ -164,6 +147,15 @@
     - role: synology-csi
       tags: ['storage', 'synology']
       when: synology_csi_enabled | default(false)
+
+- name: Deploy upstream metrics and Rancher dashboards
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  roles:
+    - role: rancher-monitoring
+      tags: ['monitoring', 'observability']
+      when: rancher_monitoring_enabled | default(false)
 
 - name: Validate add-ons deployment
   hosts: k3s_servers[0]
