@@ -118,3 +118,33 @@ defaultRules:
     kubeSchedulerAlerting: false
     kubeSchedulerRecording: false
     kubeProxy: false
+  # K3s issues kubelet certificates itself, so kubelet_certificate_manager_* and
+  # kubelet_server_expiration_renew_errors never exist. K3sCertificateExpiration
+  # below covers these certificates instead.
+  disabled:
+    KubeletClientCertificateExpiration: true
+    KubeletServerCertificateExpiration: true
+    KubeletClientCertificateRenewalErrors: true
+    KubeletServerCertificateRenewalErrors: true
+
+additionalPrometheusRulesMap:
+  k3s-certificates:
+    groups:
+      - name: k3s-certificates
+        rules:
+{% for severity, days in [('warning', rancher_monitoring_k3s_certificate_warning_days), ('critical', rancher_monitoring_k3s_certificate_critical_days)] %}
+          - alert: K3sCertificateExpiration
+            expr: 'min by (node, subject, usages) (k3s_certificate_expiration_seconds{job="kubelet"}) < {{ (days | int) * 86400 }}'
+            for: 15m
+            labels:
+              severity: {{ severity }}
+            annotations:
+              summary: K3s certificate expires in less than {{ days | int }} days.
+{%- raw %}
+              description: >-
+                Certificate {{ $labels.subject }} ({{ $labels.usages }}) on node {{ $labels.node }}
+                expires in {{ $value | humanizeDuration }}. Restart K3s on the node to renew leaf
+                certificates within 120 days of expiry; CertSign certificates need
+                `k3s certificate rotate-ca`.
+{% endraw %}
+{% endfor %}

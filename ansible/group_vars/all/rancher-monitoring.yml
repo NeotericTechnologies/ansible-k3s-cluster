@@ -27,6 +27,10 @@ rancher_monitoring_retention_size: "16GiB"
 # Rancher's node detail page hardcodes node-exporter instances as <node-ip>:9796.
 # Node-exporter uses host networking, so this port must be free on every node.
 rancher_monitoring_node_exporter_port: 9796
+# K3s certificate expiry alerts, from k3s_certificate_expiration_seconds. K3s renews leaf
+# certificates on restart when they are within 120 days of expiry; CAs last 10 years.
+rancher_monitoring_k3s_certificate_warning_days: 30
+rancher_monitoring_k3s_certificate_critical_days: 7
 
 # Shared PVC class; Prometheus requires a local filesystem, not NFS.
 rancher_monitoring_storage_class: "synology-iscsi-hdd-ext4"
@@ -62,7 +66,7 @@ rancher_monitoring_dashboards_proxy_resources:
 
 # K3s runs its components in one process, so server API server and kubelet endpoints
 # expose the same metric families. Keep shared control-plane families in the API server
-# scrape. Keep kubelet_* and rest_client_* in the kubelet scrape, which also covers agent
+# scrape. Keep kubelet_*, rest_client_*, and k3s_* in the kubelet scrape, which also covers agent
 # nodes and matches the job="kubelet" selectors in default rules and dashboards.
 rancher_monitoring_stack_values_overrides:
   kubeApiServer:
@@ -77,7 +81,7 @@ rancher_monitoring_stack_values_overrides:
           regex: 'apiserver_watch_events_dispatch_duration_seconds_bucket;(0\.0005|0\.005|0\.025|0\.05|0\.25|0\.5|2\.5)'
         - action: drop
           sourceLabels: [__name__]
-          regex: '(kubelet|rest_client)_.*'
+          regex: '(kubelet|rest_client|k3s)_.*'
   kubelet:
     serviceMonitor:
       metricRelabelings:

@@ -469,13 +469,22 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
   for advanced settings such as metric relabeling. K3s exposes the same metric families on
   server API server and kubelet endpoints, so the default filters keep one copy of each. The
   kubelet scrape drops `apiserver_*`, `etcd_*`, `scheduler_*`, `workqueue_*`, `apiextensions_*`,
-  `watch_*`, and `kubernetes_feature_enabled`. The API server scrape drops `kubelet_*` and
-  `rest_client_*`, which stay in the kubelet scrape because it covers agent nodes and default
+  `watch_*`, and `kubernetes_feature_enabled`. The API server scrape drops `kubelet_*`,
+  `rest_client_*`, and `k3s_*`, which stay in the kubelet scrape because it covers agent nodes and default
   rules and dashboards select `job="kubelet"`. cAdvisor and probe metrics are not filtered.
   The filters preserve the chart's existing storage and API server histogram filters.
   Keep these filters when extending the override map; inventory overrides can replace it.
   Keep the release and service names unchanged
   for the Rancher proxy and readiness checks.
+- **Certificate alerts:** K3s issues kubelet certificates itself, so the kubelet never reports
+  `kubelet_certificate_manager_*` or `kubelet_server_expiration_renew_errors`. The chart's four
+  alerts built on them are disabled: `KubeletClientCertificateExpiration`,
+  `KubeletServerCertificateExpiration`, `KubeletClientCertificateRenewalErrors`, and
+  `KubeletServerCertificateRenewalErrors`. `K3sCertificateExpiration`
+  uses `k3s_certificate_expiration_seconds` instead, covering every K3s leaf and CA certificate on
+  every node. It warns below `rancher_monitoring_k3s_certificate_warning_days` (30) and goes critical
+  below `rancher_monitoring_k3s_certificate_critical_days` (7). K3s renews leaf certificates on
+  restart when they are within 120 days of expiry; CA certificates need `k3s certificate rotate-ca`.
 - **Node exporter port:** `rancher_monitoring_node_exporter_port` defaults to `9796`, the port
   Rancher's node detail page uses when it opens Grafana. The upstream chart default is `9100`.
   Node exporter uses host networking, so the port must be free on every node. Series collected
