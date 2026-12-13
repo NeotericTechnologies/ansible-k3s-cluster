@@ -60,9 +60,24 @@ rancher_monitoring_dashboards_proxy_resources:
   requests: {cpu: "50m", memory: "64Mi"}
   limits: {cpu: null, memory: "256Mi"}
 
-# K3s exposes shared API server, etcd, and component metrics on kubelet endpoints too.
-# Keep one copy in the API server scrape; retain unique kubelet/cAdvisor metrics.
+# K3s runs its components in one process, so server API server and kubelet endpoints
+# expose the same metric families. Keep shared control-plane families in the API server
+# scrape. Keep kubelet_* and rest_client_* in the kubelet scrape, which also covers agent
+# nodes and matches the job="kubelet" selectors in default rules and dashboards.
 rancher_monitoring_stack_values_overrides:
+  kubeApiServer:
+    serviceMonitor:
+      metricRelabelings:
+        # Helm replaces lists, so preserve the chart's histogram filters.
+        - action: drop
+          sourceLabels: [__name__, le]
+          regex: '(etcd_request|apiserver_request_slo|apiserver_request_sli|apiserver_request)_duration_seconds_bucket;(0\.15|0\.2|0\.3|0\.35|0\.4|0\.45|0\.6|0\.7|0\.8|0\.9|1\.25|1\.5|1\.75|2|3|3\.5|4|4\.5|6|7|8|9|15|20|40|45|50)(\.0)?'
+        - action: drop
+          sourceLabels: [__name__, le]
+          regex: 'apiserver_watch_events_dispatch_duration_seconds_bucket;(0\.0005|0\.005|0\.025|0\.05|0\.25|0\.5|2\.5)'
+        - action: drop
+          sourceLabels: [__name__]
+          regex: '(kubelet|rest_client)_.*'
   kubelet:
     serviceMonitor:
       metricRelabelings:
@@ -75,4 +90,4 @@ rancher_monitoring_stack_values_overrides:
           regex: '(apiserver|etcd)_.*'
         - action: drop
           sourceLabels: [__name__]
-          regex: '(scheduler|workqueue|kubelet|rest_client|apiextensions|watch)_.*|kubernetes_feature_enabled'
+          regex: '(scheduler|workqueue|apiextensions|watch)_.*|kubernetes_feature_enabled'

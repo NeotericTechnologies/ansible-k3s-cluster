@@ -466,11 +466,13 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
   limits, and intervals based on measured peaks. Main components have no CPU limits by default;
   `rancher_monitoring_dashboards_proxy_resources` removes the dashboards proxy's chart CPU limit
   with `cpu: null`. Use `rancher_monitoring_stack_values_overrides`
-  for advanced settings such as metric relabeling. Its default kubelet filter drops metric families
-  that K3s also exposes through the API server scrape (`apiserver_*`, `etcd_*`, `scheduler_*`,
-  `workqueue_*`, `kubelet_*`, `rest_client_*`, `apiextensions_*`, `watch_*`, and
-  `kubernetes_feature_enabled`), keeping one copy without removing cAdvisor or probe metrics.
-  It preserves the chart's existing storage histogram filter.
+  for advanced settings such as metric relabeling. K3s exposes the same metric families on
+  server API server and kubelet endpoints, so the default filters keep one copy of each. The
+  kubelet scrape drops `apiserver_*`, `etcd_*`, `scheduler_*`, `workqueue_*`, `apiextensions_*`,
+  `watch_*`, and `kubernetes_feature_enabled`. The API server scrape drops `kubelet_*` and
+  `rest_client_*`, which stay in the kubelet scrape because it covers agent nodes and default
+  rules and dashboards select `job="kubelet"`. cAdvisor and probe metrics are not filtered.
+  The filters preserve the chart's existing storage and API server histogram filters.
   Keep these filters when extending the override map; inventory overrides can replace it.
   Keep the release and service names unchanged
   for the Rancher proxy and readiness checks.
