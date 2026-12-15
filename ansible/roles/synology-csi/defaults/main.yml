@@ -17,8 +17,8 @@ synology_csi_endpoint: ""
 synology_csi_port: 8443
 synology_csi_tls_verify: false
 
-# Liveness probe on the csi-driver container(s) checking DSM reachability. This only reacts to
-# *sustained* future outages (kubelet restarts the container after failureThreshold consecutive
+# Kubelet checks DSM over HTTPS from the node, not from the csi-driver container.
+# This only reacts to sustained outages (kubelet restarts the container after consecutive
 # failures) — it cannot detect a one-shot startup login that already failed and then the network
 # recovered, since the probe only reflects current reachability. The dsm-login-reconciler
 # CronJob (see tasks/install.yml) is what catches that specific case; this probe is a faster-

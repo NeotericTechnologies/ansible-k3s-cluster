@@ -444,6 +444,12 @@ synology_csi_storage_classes:
 
 `location` must be a DSM volume root path (for example `/volume1` or `/volume2`). Do not use subfolder paths such as `/volume1/my-share`.
 
+The CSI controller and node liveness probes use kubelet HTTPS requests to the DSM API without
+starting a process in the driver container. DSM must be reachable from every node that runs a
+driver pod. Kubelet skips certificate verification for HTTPS probes; this does not change the
+driver's `synology_csi_tls_verify` setting. The post-deploy check still tests connectivity from
+inside the controller pod, and the DSM login reconciler still handles failed startup logins.
+
 The `csi-driver` containers have no CPU limit by default (`synology_csi_driver_limits_cpu: ""`).
 A small limit throttles their short CPU bursts and triggers `CPUThrottlingHigh` even at low average
 use. With the default, the role also removes a CPU limit left by an earlier deployment. Multus
@@ -462,8 +468,9 @@ See [monitoring defaults](../ansible/group_vars/all/rancher-monitoring.yml) for 
 - **Footprint:** One Prometheus, Grafana, and Alertmanager replica by default. Global scrape
   and rule evaluation intervals are 30 seconds, as is the cAdvisor scrape interval. Dedicated etcd,
   controller-manager, scheduler, and kube-proxy scrapes and their rule groups are off for K3s.
-  Core Kubernetes dashboards, exporters, and alerts stay enabled. Adjust resource requests, memory
-  limits, and intervals based on measured peaks. Main components have no CPU limits by default;
+  Core Kubernetes dashboards, exporters, and alerts stay enabled. Prometheus requests 1 GiB of
+  memory and has a 3 GiB memory limit by default. Adjust resource requests, memory limits, and
+  intervals based on measured peaks. Main components have no CPU limits by default;
   `rancher_monitoring_dashboards_proxy_resources` removes the dashboards proxy's chart CPU limit
   with `cpu: null`. Use `rancher_monitoring_stack_values_overrides`
   for advanced settings such as metric relabeling. K3s exposes the same metric families on
