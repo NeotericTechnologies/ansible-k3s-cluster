@@ -42,7 +42,7 @@ rancher_monitoring_alertmanager_storage_size: "1Gi"
 
 rancher_monitoring_prometheus_resources:
   requests: {cpu: "250m", memory: "1Gi"}
-  limits: {memory: "2Gi"}
+  limits: {memory: "3Gi"}
 rancher_monitoring_grafana_resources:
   requests: {cpu: "50m", memory: "128Mi"}
   limits: {memory: "512Mi"}
