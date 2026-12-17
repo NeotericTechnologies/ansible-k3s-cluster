@@ -9,6 +9,7 @@
 # - rancher-monitoring for observability
 # - Traefik ingress controller configuration
 # - Synology CSI for persistent storage (optional)
+# - Flux CD via Flux Operator
 #
 # Prerequisites:
 #   - k3s core cluster provisioned via cluster-core.yml
@@ -63,6 +64,7 @@
           - rancher-monitoring: {{ rancher_monitoring_enabled | default(false) }}
           - Traefik: {{ traefik_enabled | default(true) }}
           - Synology CSI: {{ synology_csi_enabled | default(false) }}
+          - Flux CD: {{ flux_operator_enabled | default(false) }}
 
     - name: Validate cert-manager version variable when enabled
       ansible.builtin.assert:
@@ -164,6 +166,15 @@
       tags: ['monitoring', 'observability']
       when: rancher_monitoring_enabled | default(false)
 
+- name: Deploy Flux CD
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  roles:
+    - role: flux-operator
+      tags: ['flux']
+      when: flux_operator_enabled | default(false) | bool
+
 - name: Validate add-ons deployment
   hosts: k3s_servers[0]
   become: true
@@ -189,6 +200,7 @@
           {{ '✓ Rancher' if rancher_enabled | default(false) else '✗ Rancher (disabled)' }}
           {{ '✓ rancher-monitoring' if rancher_monitoring_enabled | default(false) else '✗ rancher-monitoring (disabled)' }}
           {{ '✓ Synology CSI' if synology_csi_enabled | default(false) else '✗ Synology CSI (disabled)' }}
+          {{ '✓ Flux CD' if flux_operator_enabled | default(false) else '✗ Flux CD (disabled)' }}
 
           Verify deployment:
           kubectl get pods -A

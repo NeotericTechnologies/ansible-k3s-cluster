@@ -1,0 +1,14 @@
+---
+- name: Deploy Flux Operator and its CRDs
+  kubernetes.core.helm:
+    name: flux-operator
+    chart_ref: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+    chart_version: "{{ flux_operator_chart_version }}"
+    release_namespace: flux-system
+    create_namespace: true
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    values:
+      web:
+        enabled: "{{ flux_operator_web_enabled | bool }}"
+    wait: true
+    timeout: 5m

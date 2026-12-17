@@ -18,6 +18,7 @@ A constitutional Ansible repository for managing the complete lifecycle of k3s K
 - **Monitoring**: Upstream Prometheus + Grafana with [Rancher dashboards](docs/ansible-k3s-baseline.md#rancher-monitoring-configuration)
 - **Traefik**: Ingress controller with LoadBalancer integration
 - **Synology CSI**: Persistent storage from Synology NAS (optional)
+- **Flux CD**: GitOps continuous delivery via [Flux Operator](docs/ansible-k3s-baseline.md#flux-cd-configuration)
 
 🔧 **Operational Support**
 - Node scaling: Add/remove control-plane and worker nodes

@@ -138,3 +138,25 @@ upgrade_components:
     fresh_install_priority: 25
     upgrade_priority: 34
     play_file: includes/upgrade-addon.yml
+
+  - name: flux_operator
+    version_var: flux_operator_chart_version
+    enabled_var: flux_operator_enabled
+    detect_method: helm_release
+    detect_args:
+      release_name: flux-operator
+      namespace: flux-system
+      chart_name: flux-operator
+    fresh_install_priority: 27
+    upgrade_priority: 36
+
+  - name: flux_instance
+    version_var: flux_operator_chart_version
+    enabled_var: flux_operator_enabled
+    detect_method: helm_release
+    detect_args:
+      release_name: flux
+      namespace: flux-system
+      chart_name: flux-instance
+    fresh_install_priority: 28
+    upgrade_priority: 37

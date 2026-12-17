@@ -1,0 +1,17 @@
+---
+- name: Deploy FluxInstance and wait for reconciliation
+  kubernetes.core.helm:
+    name: flux
+    chart_ref: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-instance
+    chart_version: "{{ flux_operator_chart_version }}"
+    release_namespace: flux-system
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    values:
+      instance:
+        distribution:
+          version: "{{ flux_distribution_version }}"
+        sync: "{{ flux_instance_sync }}"
+      healthcheck:
+        enabled: true
+    wait: true
+    timeout: 10m

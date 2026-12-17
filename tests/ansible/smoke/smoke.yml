@@ -51,6 +51,16 @@
       changed_when: false
       failed_when: false
 
+    - name: Verify the FluxInstance has reconciled when Flux CD is enabled
+      ansible.builtin.command: >-
+        kubectl -n flux-system wait fluxinstance/flux --for=condition=Ready --timeout=0s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      become: true
+      changed_when: false
+      check_mode: false
+      when: flux_operator_enabled | default(false) | bool
+
     - name: Check control-plane VIP reachability
       ansible.builtin.wait_for:
         host: "{{ k3s_api_server_fqdn | default(control_plane_vip) }}"

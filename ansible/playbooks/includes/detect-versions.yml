@@ -238,6 +238,23 @@
       synology_csi: "{{ synology_csi_live_version | regex_replace('^:', '') }}"
       cilium: "{{ helm_version_map['cilium'] | default('not_installed') }}"
 
+- name: Record deployed Flux Helm chart versions
+  ansible.builtin.set_fact:
+    detected_versions: >-
+      {{ detected_versions | combine({item.name: (
+         helm_releases
+         | selectattr('namespace', 'equalto', item.detect_args.namespace)
+         | selectattr('name', 'equalto', item.detect_args.release_name)
+         | selectattr('status', 'equalto', 'deployed')
+         | selectattr('chart', 'match', '^' ~ item.detect_args.chart_name ~ '-')
+         | map(attribute='chart') | first | default('not_installed')
+         | regex_replace('^' ~ item.detect_args.chart_name ~ '-', '')
+         )}) }}
+  loop: "{{ upgrade_components | selectattr('name', 'in', ['flux_operator', 'flux_instance']) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: flux_operator_enabled | default(false) | bool
+
 - name: Set fresh install flag
   ansible.builtin.set_fact:
     is_fresh_install: "{{ detected_versions.k3s_servers == 'not_installed' }}"

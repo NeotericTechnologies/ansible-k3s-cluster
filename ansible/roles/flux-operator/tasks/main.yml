@@ -1,0 +1,9 @@
+---
+- name: Validate Flux configuration
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Install Flux Operator before its instance
+  ansible.builtin.import_tasks: operator.yml
+
+- name: Install the Flux instance
+  ansible.builtin.import_tasks: instance.yml
