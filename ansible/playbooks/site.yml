@@ -40,6 +40,7 @@
 #    8. rancher (23) - Cluster management UI
 #    9. synology-csi (25) - Storage integration
 #    10. rancher-monitoring (26) - Upstream metrics and Rancher dashboards
+#    11. flux-operator (27) then flux-instance (28) - Flux CD
 #
 #    UPGRADE SEQUENCE (upgrade_priority):
 #    1. rancher (10) - Upgrade control plane first (before k3s)
@@ -53,6 +54,7 @@
 #    8. traefik (32) - Update ingress
 #    9. synology-csi (34) - Update storage
 #    10. rancher-monitoring (35) - Update monitoring
+#    11. flux-operator (36) then flux-instance (37) - Update Flux CD charts
 #
 # 4. K3S DECOMPOSITION:
 #    k3s is split into two first-class components:
@@ -142,6 +144,12 @@
 
     - name: Detect live component versions
       ansible.builtin.include_tasks: includes/detect-versions.yml
+
+    - name: Validate Flux configuration before planning
+      ansible.builtin.include_role:
+        name: flux-operator
+        tasks_from: validate.yml
+      when: flux_operator_enabled | default(false) | bool
 
     - name: Audit live versions of dependent components
       ansible.builtin.include_tasks: includes/audit-component-versions.yml

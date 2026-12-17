@@ -491,6 +491,14 @@
         - _curr_component == 'rancher_monitoring'
         - _curr_action != 'none'
 
+    - name: Deploy the planned Flux CD release
+      ansible.builtin.include_role:
+        name: flux-operator
+        tasks_from: "{{ 'operator.yml' if _curr_component == 'flux_operator' else 'instance.yml' }}"
+      when:
+        - _curr_component in ['flux_operator', 'flux_instance']
+        - _curr_action != 'none'
+
     # synology-csi
     - name: "Execute synology-csi"
       block:

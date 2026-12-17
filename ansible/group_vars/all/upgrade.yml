@@ -16,6 +16,8 @@ component_compatibility:
   multus: {}
   synology_csi: {}
   rancher_monitoring: {}
+  flux_operator: {}
+  flux_instance: {}
 
 # Upgrade safety controls
 allow_downgrade: false

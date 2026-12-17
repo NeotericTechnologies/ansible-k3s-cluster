@@ -1,0 +1,14 @@
+---
+- name: Require pinned chart and Flux distribution versions
+  ansible.builtin.assert:
+    that:
+      - flux_operator_chart_version | default('') is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - flux_distribution_version | default('') | trim | length > 0
+    fail_msg: Set flux_operator_chart_version to a chart version (for example 0.65.0) and set flux_distribution_version.
+
+- name: Validate optional Flux sync source
+  ansible.builtin.assert:
+    that:
+      - flux_instance_sync is mapping
+      - flux_instance_sync == {} or flux_instance_sync.url | default('') | trim | length > 0
+    fail_msg: Set flux_instance_sync to an empty mapping or provide a source URL.

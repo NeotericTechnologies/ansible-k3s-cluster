@@ -300,6 +300,7 @@ ansible-playbook -i inventories/prod/hosts.ini playbooks/cluster-core.yml
 - kube-prometheus-stack: Prometheus, Grafana, and Alertmanager, with Rancher Monitoring Dashboards for the Rancher UI
 - Traefik: Ingress controller (LoadBalancer)
 - Synology CSI: NAS persistent storage
+- Flux CD: GitOps controllers managed by Flux Operator
 
 **When to use:**
 - After cluster-core.yml completes
@@ -520,6 +521,55 @@ use Rancher's authenticated UI; do not expose the bundled Grafana service direct
 to remove the legacy `rancher-monitoring` and, if present, `rancher-monitoring-crd` releases. Then
 rerun the deployment. The role blocks co-installation and never removes legacy releases or PVCs.
 The old `rancher_monitoring_version` override does not select either new chart.
+
+### Flux CD Configuration
+
+Flux CD is disabled by default. Set `flux_operator_enabled: true` in the
+cluster inventory to install the `flux-operator` and `flux` Helm releases in
+`flux-system`. The first release installs the operator and its CRDs; the
+second creates `FluxInstance/flux` and waits for it to become ready.
+Use [the shared defaults](../ansible/group_vars/all/flux-operator.yml) to see the
+chart and Flux distribution pins.
+
+Run `site.yml` for a deployment or chart version change. On an existing k3s
+cluster, run `cluster-addons.yml --tags flux` to deploy only Flux CD or apply
+configuration changes (including the controller distribution version) without
+changing the charts. Use the same inventory arguments as for other add-ons.
+Setting `flux_operator_enabled: false` skips deployment; it does not uninstall
+either release.
+
+By default, Flux installs without a sync source. To bootstrap from an existing
+GitOps repository, add settings like these to the cluster inventory:
+
+```yaml
+flux_operator_enabled: true
+flux_instance_sync:
+  kind: GitRepository
+  url: "https://github.com/example/platform-gitops.git"
+  ref: "refs/heads/main"
+  path: "clusters/my-cluster"
+  pullSecret: "flux-git-auth"  # Omit for a public repository.
+```
+
+For private sources, create the referenced Secret in `flux-system` before
+enabling sync. Do not put credentials in the URL or inventory. See
+[Flux sync configuration](https://fluxoperator.dev/docs/instance/sync/) for
+authentication and other supported sources. Only bootstrap a trusted source;
+the default Flux configuration can apply cluster-wide changes.
+
+```bash
+kubectl -n flux-system get fluxinstance flux
+kubectl -n flux-system get gitrepositories,kustomizations  # If Git sync is configured.
+kubectl -n flux-system port-forward svc/flux-operator 9080:9080
+```
+
+The Web UI is enabled by default and has no external route. Use localhost
+port-forwarding to access it at `http://localhost:9080`. Do not expose it
+without [configuring authentication and access control](https://fluxoperator.dev/docs/web-ui/user-management/).
+Set `flux_operator_web_enabled: false` to disable the UI.
+For clusters already running Flux, follow the
+[upstream migration guide](https://fluxoperator.dev/docs/guides/migration/)
+instead of deploying over the existing installation.
 
 ### cert-manager Configuration
 

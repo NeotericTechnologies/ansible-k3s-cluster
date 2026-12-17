@@ -1,0 +1,13 @@
+---
+flux_operator_enabled: false
+
+# Both OCI charts are published together: https://fluxoperator.dev/docs/charts/flux-operator/
+flux_operator_chart_version: "0.65.0"
+flux_distribution_version: "2.8.8"
+
+# The Web UI is cluster-internal; this add-on does not create external routes.
+flux_operator_web_enabled: true
+
+# Optional FluxInstance sync settings. Use a Secret name, never credentials.
+# https://fluxoperator.dev/docs/instance/sync/
+flux_instance_sync: {}
