@@ -21,8 +21,8 @@
 #     4. multus
 #     5. traefik
 #     6. rancher
-#     7. rancher-monitoring
-#     8. synology-csi
+#     7. synology-csi
+#     8. monitoring (requires storage)
 #   Upgrades follow dependency order:
 #     1. rancher (for compatibility with k3s versions)
 #     2. k3s (core cluster upgrade)
@@ -107,14 +107,14 @@ upgrade_components:
     play_file: includes/upgrade-addon.yml
 
   - name: rancher_monitoring
-    version_var: rancher_monitoring_version
+    version_var: kube_prometheus_stack_chart_version
     enabled_var: rancher_monitoring_enabled
     detect_method: helm_release
     detect_args:
-      release_name: rancher-monitoring
+      release_name: kube-prometheus-stack
       namespace: cattle-monitoring-system
-    fresh_install_priority: 24
-    upgrade_priority: 33
+    fresh_install_priority: 26
+    upgrade_priority: 35
     play_file: includes/upgrade-addon.yml
 
   - name: multus

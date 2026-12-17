@@ -207,6 +207,41 @@
     definition: "{{ lookup('template', 'controller.yaml.j2') | from_yaml }}"
     kubeconfig: /etc/rancher/k3s/k3s.yaml
 
+# state: present merges the manifest, so omitting a field does not remove it from the
+# live object. Remove a csi-driver CPU limit set by an earlier deployment explicitly.
+- name: Read Synology CSI workloads for CPU limit cleanup
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: "{{ item.kind }}"
+    name: "{{ item.name }}"
+    namespace: "{{ synology_csi_namespace }}"
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+  loop:
+    - {kind: DaemonSet, name: synology-csi-node}
+    - {kind: StatefulSet, name: synology-csi-controller}
+  loop_control:
+    label: "{{ item.kind }}/{{ item.name }}"
+  register: synology_csi_driver_workloads
+  when: synology_csi_driver_limits_cpu | string | length == 0
+
+- name: Remove csi-driver CPU limit left by earlier deployments
+  kubernetes.core.k8s_json_patch:
+    api_version: apps/v1
+    kind: "{{ item.item.kind }}"
+    name: "{{ item.item.name }}"
+    namespace: "{{ synology_csi_namespace }}"
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    patch:
+      - op: remove
+        path: "/spec/template/spec/containers/{{ _csi_driver_index }}/resources/limits/cpu"
+  vars:
+    _containers: "{{ item.resources[0].spec.template.spec.containers }}"
+    _csi_driver_index: "{{ (_containers | map(attribute='name') | list).index('csi-driver') }}"
+  loop: "{{ synology_csi_driver_workloads.results | default([]) | selectattr('resources', 'defined') | selectattr('resources') | list }}"
+  loop_control:
+    label: "{{ item.item.kind }}/{{ item.item.name }}"
+  when: (_containers[_csi_driver_index | int].resources.limits | default({})).cpu is defined
+
 - name: Deploy snapshotter controller
   kubernetes.core.k8s:
     state: present

@@ -46,6 +46,10 @@ also enabled for single-replica deployments.
 | `synology_csi_password` | `""` | DSM credentials (use Ansible Vault) |
 | `synology_csi_snapshots_enabled` | `false` | Deploy snapshot controller and CRDs |
 | `synology_csi_storage_classes` | *(see below)* | List of StorageClass definitions |
+| `synology_csi_driver_requests_cpu` / `synology_csi_driver_limits_cpu` | `25m` / `""` | csi-driver CPU; `""` omits the limit to avoid burst throttling and removes one left by earlier deployments |
+| `synology_csi_driver_requests_memory` / `synology_csi_driver_limits_memory` | `32Mi` / `64Mi` | csi-driver memory |
+| `synology_csi_sidecar_requests_cpu` / `synology_csi_sidecar_limits_cpu` | `10m` / `50m` | CSI sidecar CPU |
+| `synology_csi_sidecar_requests_memory` / `synology_csi_sidecar_limits_memory` | `32Mi` / `64Mi` | CSI sidecar memory |
 
 #### CSI sidecar versions
 
@@ -102,6 +106,7 @@ synology_csi_storage_classes:
 | `csi_nfs_enabled` | `false` | Enable csi-driver-nfs deployment |
 | `csi_nfs_version` | `v4.13.2` | Helm chart version |
 | `csi_nfs_storage_classes` | *(see below)* | List of NFS sub-directory StorageClass definitions |
+| `csi_nfs_{driver,provisioner,liveness,registrar}_{requests,limits}_{cpu,memory}` | *(see [group_vars](../../group_vars/all/synology-csi.yml))* | Per-container resources |
 
 #### `csi_nfs_storage_classes` entries
 

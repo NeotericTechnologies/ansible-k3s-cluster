@@ -212,6 +212,17 @@
          | ternary(synology_csi_image_raw.stdout | regex_search(':(v?[0-9]+\.[0-9]+\.[0-9]+.*)') | default('not_installed'),
                    'not_installed') }}
 
+# Chart release versions differ from their bundled app versions.
+- name: Detect deployed kube-prometheus-stack chart version
+  ansible.builtin.set_fact:
+    kube_prometheus_stack_live_chart_version: >-
+      {{ helm_releases
+         | selectattr('namespace', 'equalto', 'cattle-monitoring-system')
+         | selectattr('name', 'equalto', 'kube-prometheus-stack')
+         | selectattr('status', 'equalto', 'deployed')
+         | map(attribute='chart') | first | default('not_installed')
+         | regex_replace('^kube-prometheus-stack-', '') }}
+
 # --- Build detected_versions dict ---
 - name: Build detected versions dictionary
   ansible.builtin.set_fact:
@@ -222,7 +233,7 @@
       kube_vip: "{{ kube_vip_live_version | regex_replace('^:', '') }}"
       cert_manager: "{{ cert_manager_live_version | regex_replace('^:', '') }}"
       traefik: "{{ traefik_live_version | regex_replace('^:', '') }}"
-      rancher_monitoring: "{{ helm_version_map['rancher-monitoring'] | default('not_installed') }}"
+      rancher_monitoring: "{{ kube_prometheus_stack_live_chart_version }}"
       multus: "{{ multus_live_version | regex_replace('^:', '') }}"
       synology_csi: "{{ synology_csi_live_version | regex_replace('^:', '') }}"
       cilium: "{{ helm_version_map['cilium'] | default('not_installed') }}"

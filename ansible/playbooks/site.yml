@@ -38,8 +38,8 @@
 #    6. multus (21) - Multi-interface CNI
 #    7. traefik (22) - Ingress controller
 #    8. rancher (23) - Cluster management UI
-#    9. rancher-monitoring (24) - Prometheus/Grafana monitoring
-#    10. synology-csi (25) - Storage integration
+#    9. synology-csi (25) - Storage integration
+#    10. rancher-monitoring (26) - Upstream metrics and Rancher dashboards
 #
 #    UPGRADE SEQUENCE (upgrade_priority):
 #    1. rancher (10) - Upgrade control plane first (before k3s)
@@ -51,8 +51,8 @@
 #    6. cert-manager (30) - Update cert infrastructure
 #    7. multus (31) - Update CNI
 #    8. traefik (32) - Update ingress
-#    9. rancher-monitoring (33) - Update monitoring
-#    10. synology-csi (34) - Update storage
+#    9. synology-csi (34) - Update storage
+#    10. rancher-monitoring (35) - Update monitoring
 #
 # 4. K3S DECOMPOSITION:
 #    k3s is split into two first-class components:

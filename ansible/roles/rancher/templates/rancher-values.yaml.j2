@@ -22,6 +22,12 @@ resources:
   limits:
     cpu: {{ rancher_limits_cpu }}
     memory: {{ rancher_limits_memory }}
+{% if rancher_go_memory_limit | default('') | length > 0 %}
+
+extraEnv:
+  - name: GOMEMLIMIT
+    value: {{ rancher_go_memory_limit | to_json }}
+{% endif %}
 
 {% if rancher_tls_source == 'letsEncrypt' %}
 letsEncrypt:

@@ -59,14 +59,15 @@
   changed_when: false
   failed_when: false
 
-- name: Collect rancher-monitoring deployment availability
+- name: Collect Prometheus StatefulSet availability
   ansible.builtin.command: >-
-    kubectl get deployment -n cattle-monitoring-system -l app.kubernetes.io/name=prometheus -o jsonpath='{range .items[*]}{.status.availableReplicas}{"\n"}{end}'
+    kubectl get statefulset prometheus-kube-prometheus-stack-prometheus
+    -n cattle-monitoring-system --ignore-not-found -o jsonpath='{.status.readyReplicas}'
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
   register: ha_rancher_monitoring_available
   changed_when: false
-  failed_when: false
+  when: rancher_monitoring_enabled | default(false) | bool
 
 - name: Collect Synology CSI controller availability
   ansible.builtin.command: >-
@@ -97,7 +98,7 @@
       cert-manager: "{{ (ha_cert_manager_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
       multus: "{{ (ha_multus_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
       rancher: "{{ (ha_rancher_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
-      rancher-monitoring: "{{ (ha_rancher_monitoring_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
+      rancher-monitoring: "{{ ha_rancher_monitoring_available.stdout | default('0') | int }}"
       synology-csi: "{{ (ha_synology_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
       csi-nfs: "{{ (ha_csi_nfs_available.stdout_lines | default(['0']) | first | default('0')) | int }}"
 

@@ -20,7 +20,22 @@ multus_cni_config_version: "1.1.0"
 
 multus_ha_min_replicas: 2
 multus_non_ha_default_replicas: 1
+
+# Multus daemon resources. A CPU limit throttles its short bursts even at low average
+# use; "" omits it. Without a CPU limit, the pod QoS class is Burstable, not Guaranteed.
+multus_requests_cpu: "100m"
+multus_limits_cpu: ""
+multus_requests_memory: "128Mi"
+multus_limits_memory: "256Mi"
+
 multus_dhcp_daemon_enabled: true  # Deploy DHCP daemon DaemonSet for DHCP-based IPAM
+
+# DHCP daemon resources. "" omits the CPU limit from the manifest, but does not
+# remove a limit already on the live DaemonSet.
+multus_dhcp_daemon_requests_cpu: "10m"
+multus_dhcp_daemon_limits_cpu: "100m"
+multus_dhcp_daemon_requests_memory: "32Mi"
+multus_dhcp_daemon_limits_memory: "64Mi"
 
 # Image for DHCP daemon initContainer + main container
 # https://hub.docker.com/_/alpine/tags

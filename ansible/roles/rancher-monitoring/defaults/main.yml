@@ -1,5 +1,8 @@
 ---
 rancher_monitoring_enabled: false
-rancher_monitoring_version: "103.0.3"
-rancher_monitoring_retention: "7d"
-rancher_monitoring_scrape_targets_overrides: {}
+rancher_monitoring_scrape_targets_overrides: []
+rancher_monitoring_replicas: >-
+  {{ (ha_component_overrides | default({})).get('rancher-monitoring', {}).get(
+     'expected_target',
+     rancher_monitoring_ha_min_replicas if (groups.get('k3s_servers', []) | length >= 3)
+     else rancher_monitoring_non_ha_default_replicas) | int }}

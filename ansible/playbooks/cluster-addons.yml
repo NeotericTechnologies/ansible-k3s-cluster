@@ -24,10 +24,17 @@
   become: true
   gather_facts: false
   tasks:
+    # Tagged always: tagged role runs (for example --tags synology) need these
+    # replica targets; otherwise roles fall back to single-replica defaults.
     - name: Resolve topology-aware HA policy
-      ansible.builtin.include_tasks: ../roles/k3s-common/tasks/resolve-ha-policy.yml
+      ansible.builtin.include_tasks:
+        file: ../roles/k3s-common/tasks/resolve-ha-policy.yml
+        apply:
+          tags: ['always']
+      tags: ['always']
 
     - name: Propagate resolved HA targets into role-consumable variables
+      tags: ['always']
       ansible.builtin.set_fact:
         traefik_replicas: "{{ ha_component_policies['traefik'].expected_target | int }}"
         rancher_replicas: "{{ ha_component_policies['rancher'].expected_target | int }}"
@@ -81,14 +88,6 @@
         fail_msg: "rancher_version must be defined when rancher_enabled=true"
       when: rancher_enabled | default(false)
 
-    - name: Validate rancher-monitoring version variable when enabled
-      ansible.builtin.assert:
-        that:
-          - rancher_monitoring_version is defined
-          - rancher_monitoring_version | length > 0
-        fail_msg: "rancher_monitoring_version must be defined when rancher_monitoring_enabled=true"
-      when: rancher_monitoring_enabled | default(false)
-
     - name: Validate Synology CSI version variable when enabled
       ansible.builtin.assert:
         that:
@@ -133,15 +132,6 @@
       tags: ['rancher', 'management']
       when: rancher_enabled | default(false)
 
-- name: Deploy rancher-monitoring
-  hosts: k3s_servers[0]
-  become: true
-  gather_facts: false
-  roles:
-    - role: rancher-monitoring
-      tags: ['monitoring', 'observability']
-      when: rancher_monitoring_enabled | default(false)
-
 - name: Ensure iSCSI initiator prerequisites on all nodes
   hosts: k3s_cluster
   become: true
@@ -164,6 +154,15 @@
     - role: synology-csi
       tags: ['storage', 'synology']
       when: synology_csi_enabled | default(false)
+
+- name: Deploy upstream metrics and Rancher dashboards
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  roles:
+    - role: rancher-monitoring
+      tags: ['monitoring', 'observability']
+      when: rancher_monitoring_enabled | default(false)
 
 - name: Validate add-ons deployment
   hosts: k3s_servers[0]

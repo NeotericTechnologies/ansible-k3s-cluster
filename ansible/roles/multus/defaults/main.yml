@@ -17,6 +17,10 @@ multus_cni_bin_dir: "/var/lib/rancher/k3s/data/current/bin"
 multus_log_level: "error"
 multus_log_to_stderr: true
 multus_cni_config_version: "0.3.1"
+# A CPU limit throttles multus's short bursts even at low average use; "" omits it.
+# Without a CPU limit the pod's QoS class becomes Burstable instead of Guaranteed.
+multus_requests_cpu: "100m"
+multus_limits_cpu: ""
 multus_requests_memory: "128Mi"
 multus_limits_memory: "256Mi"
 
@@ -25,6 +29,13 @@ multus_limits_memory: "256Mi"
 # from pods to the external DHCP server on the attached VLAN network.
 # Set to false to skip DHCP daemon even when vlan_networks use ipam_type: dhcp.
 multus_dhcp_daemon_enabled: true
+
+# DHCP daemon resources. "" omits the CPU limit from the manifest, but does not
+# remove a limit already on the live DaemonSet.
+multus_dhcp_daemon_requests_cpu: "10m"
+multus_dhcp_daemon_limits_cpu: "100m"
+multus_dhcp_daemon_requests_memory: "32Mi"
+multus_dhcp_daemon_limits_memory: "64Mi"
 
 # DHCP daemon container image (used for both the initContainer that downloads
 # the dhcp binary and the main container that runs the daemon)

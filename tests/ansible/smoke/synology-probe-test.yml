@@ -1,0 +1,35 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/synology-probe-test.yml
+
+- name: Validate Synology CSI liveness probe rendering
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../ansible/roles/synology-csi/defaults/main.yml
+  vars:
+    templates_dir: "{{ playbook_dir }}/../../../ansible/roles/synology-csi/templates"
+    workload_templates: [controller.yaml.j2, node-daemonset.yaml.j2]
+    workload: "{{ lookup('ansible.builtin.template', templates_dir ~ '/' ~ item) | from_yaml }}"
+    driver: "{{ workload.spec.template.spec.containers | selectattr('name', 'equalto', 'csi-driver') | first }}"
+  tasks:
+    - name: Verify kubelet probes the configured DSM endpoint and removes the old handler
+      ansible.builtin.assert:
+        that:
+          - driver.livenessProbe.exec is none
+          - >-
+            driver.livenessProbe.httpGet ==
+            {'scheme': 'HTTPS', 'host': 'dsm.example.invalid', 'port': 9443,
+             'path': '/webapi/query.cgi?api=SYNO.API.Info&method=query&version=1'}
+        fail_msg: "Unexpected rendered liveness probe: {{ driver.livenessProbe | to_json }}"
+      vars:
+        synology_csi_endpoint: dsm.example.invalid
+        synology_csi_port: 9443
+      loop: "{{ workload_templates }}"
+
+    - name: Verify disabling the probe clears it from existing workloads
+      ansible.builtin.assert:
+        that:
+          - driver.livenessProbe is none
+      vars:
+        synology_csi_liveness_probe_enabled: false
+      loop: "{{ workload_templates }}"
