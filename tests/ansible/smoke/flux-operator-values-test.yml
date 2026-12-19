@@ -1,0 +1,31 @@
+---
+# Usage: ansible-playbook -i localhost, -c local tests/ansible/smoke/flux-operator-values-test.yml
+
+- name: Validate Flux Operator Web UI ingress values
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../ansible/group_vars/all/flux-operator.yml
+    - ../../../ansible/group_vars/all/cert-manager.yml
+  vars:
+    operator_template: "{{ playbook_dir }}/../../../ansible/roles/flux-operator/templates/operator-values.yaml.j2"
+    rendered_values: "{{ lookup('ansible.builtin.template', operator_template) | from_yaml }}"
+  tasks:
+    - name: Verify the Web UI remains internal by default
+      ansible.builtin.assert:
+        that:
+          - rendered_values.web.enabled
+          - rendered_values.web.ingress is not defined
+
+    - name: Verify the route and production certificate use the same hostname
+      ansible.builtin.assert:
+        that:
+          - ingress.enabled
+          - ingress.className == 'traefik'
+          - ingress.annotations['cert-manager.io/cluster-issuer'] == 'letsencrypt-production'
+          - ingress.hosts[0].host == flux_operator_ingress_hostname
+          - ingress.tls[0].hosts == [flux_operator_ingress_hostname]
+          - ingress.tls[0].secretName == 'flux-operator-web-tls'
+      vars:
+        flux_operator_ingress_hostname: flux.example.com
+        ingress: "{{ rendered_values.web.ingress }}"

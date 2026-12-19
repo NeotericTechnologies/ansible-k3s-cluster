@@ -8,8 +8,13 @@ flux_operator_chart_version: "0.65.0"
 # https://github.com/fluxcd/flux2/releases
 flux_distribution_version: "2.10.2"
 
-# The Web UI is cluster-internal; this add-on does not create external routes.
+# Leave the hostname empty to keep the Web UI cluster-internal.
 flux_operator_web_enabled: true
+flux_operator_ingress_hostname: ""
+flux_operator_ingress_class: "traefik"
+
+# Optional existing Secret in flux-system containing the Web UI config.yaml.
+flux_operator_web_config_secret_name: ""
 
 # Optional FluxInstance sync settings. Use a Secret name, never credentials.
 # https://fluxoperator.dev/docs/instance/sync/

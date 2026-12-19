@@ -1,0 +1,22 @@
+web:
+  enabled: {{ flux_operator_web_enabled | bool | lower }}
+{% if flux_operator_web_config_secret_name | length > 0 %}
+  configSecretName: {{ flux_operator_web_config_secret_name | to_json }}
+{% endif %}
+{% set hostname = flux_operator_ingress_hostname | trim %}
+{% if hostname %}
+  ingress:
+    enabled: true
+    className: {{ flux_operator_ingress_class | trim | to_json }}
+    annotations:
+      cert-manager.io/cluster-issuer: {{ cert_manager_production_issuer | to_json }}
+    hosts:
+      - host: "{{ hostname }}"
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - hosts:
+          - "{{ hostname }}"
+        secretName: flux-operator-web-tls
+{% endif %}

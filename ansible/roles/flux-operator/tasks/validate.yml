@@ -12,3 +12,13 @@
       - flux_instance_sync is mapping
       - flux_instance_sync == {} or flux_instance_sync.url | default('') | trim | length > 0
     fail_msg: Set flux_instance_sync to an empty mapping or provide a source URL.
+
+- name: Validate Flux Web UI ingress settings
+  ansible.builtin.assert:
+    that:
+      - flux_operator_web_enabled | bool
+      - flux_operator_ingress_hostname | trim is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$')
+      - flux_operator_ingress_class | trim | length > 0
+      - cert_manager_production_issuer | default('') | trim | length > 0
+    fail_msg: Flux Web UI ingress requires the Web UI, a DNS hostname, an ingress class, and a production ClusterIssuer name.
+  when: flux_operator_ingress_hostname | trim | length > 0

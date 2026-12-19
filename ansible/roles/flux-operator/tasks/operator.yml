@@ -7,8 +7,6 @@
     release_namespace: flux-system
     create_namespace: true
     kubeconfig: /etc/rancher/k3s/k3s.yaml
-    values:
-      web:
-        enabled: "{{ flux_operator_web_enabled | bool }}"
+    values: "{{ lookup('ansible.builtin.template', 'operator-values.yaml.j2') | from_yaml }}"
     wait: true
     timeout: 5m

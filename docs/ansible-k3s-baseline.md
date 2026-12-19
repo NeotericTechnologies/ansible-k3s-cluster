@@ -563,10 +563,39 @@ kubectl -n flux-system get gitrepositories,kustomizations  # If Git sync is conf
 kubectl -n flux-system port-forward svc/flux-operator 9080:9080
 ```
 
-The Web UI is enabled by default and has no external route. Use localhost
-port-forwarding to access it at `http://localhost:9080`. Do not expose it
-without [configuring authentication and access control](https://fluxoperator.dev/docs/web-ui/user-management/).
-Set `flux_operator_web_enabled: false` to disable the UI.
+The Web UI is enabled by default with no ingress. Use localhost port-forwarding
+to access it at `http://localhost:9080`. Set `flux_operator_web_enabled: false`
+to disable the UI.
+
+To provision an HTTPS ingress, set the hostname in the cluster inventory:
+
+```yaml
+flux_operator_enabled: true
+flux_operator_ingress_hostname: "flux.example.com"
+```
+
+Point that hostname at your ingress controller. The ingress uses the `traefik`
+class by default (override with `flux_operator_ingress_class`). cert-manager
+must already have a ready production `ClusterIssuer` (`letsencrypt-production`
+by default, from `cert_manager_production_issuer`) capable of issuing for the
+hostname. cert-manager stores the certificate in `flux-system/flux-operator-web-tls`.
+
+TLS does not authenticate users. Before exposing the Web UI beyond a trusted
+network, [configure SSO and access control](https://fluxoperator.dev/docs/web-ui/user-management/).
+To use an existing configuration Secret, set `flux_operator_web_config_secret_name`
+to its name in `flux-system`. The Secret must contain `config.yaml`; for SSO,
+set `baseURL` in that file to the HTTPS ingress URL.
+
+Apply with `cluster-addons.yml --tags flux`, then check certificate readiness:
+
+```bash
+kubectl -n flux-system get ingress flux-operator
+kubectl -n flux-system wait --for=condition=Ready certificate/flux-operator-web-tls --timeout=5m
+```
+
+Clear `flux_operator_ingress_hostname` and rerun the same playbook to remove
+the ingress without disabling the Web UI.
+
 For clusters already running Flux, follow the
 [upstream migration guide](https://fluxoperator.dev/docs/guides/migration/)
 instead of deploying over the existing installation.
