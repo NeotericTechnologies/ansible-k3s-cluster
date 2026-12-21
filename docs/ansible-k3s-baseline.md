@@ -574,8 +574,10 @@ flux_operator_enabled: true
 flux_operator_ingress_hostname: "flux.example.com"
 ```
 
-Point that hostname at your ingress controller. The ingress uses the `traefik`
-class by default (override with `flux_operator_ingress_class`). cert-manager
+Point that hostname at Traefik. Traefik is configured to permanently redirect
+all HTTP requests to HTTPS. The ingress uses the `traefik` class by default;
+if overriding `flux_operator_ingress_class`, configure Traefik's Kubernetes
+Ingress provider to watch that class. cert-manager
 must already have a ready production `ClusterIssuer` (`letsencrypt-production`
 by default, from `cert_manager_production_issuer`) capable of issuing for the
 hostname. cert-manager stores the certificate in `flux-system/flux-operator-web-tls`.
@@ -591,6 +593,8 @@ Apply with `cluster-addons.yml --tags flux`, then check certificate readiness:
 ```bash
 kubectl -n flux-system get ingress flux-operator
 kubectl -n flux-system wait --for=condition=Ready certificate/flux-operator-web-tls --timeout=5m
+curl -sSI 'http://flux.example.com/'  # Expect a redirect to https://flux.example.com/.
+curl -fsSI 'https://flux.example.com/'  # Verify HTTPS with normal certificate validation.
 ```
 
 Clear `flux_operator_ingress_hostname` and rerun the same playbook to remove

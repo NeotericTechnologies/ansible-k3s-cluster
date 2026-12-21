@@ -23,3 +23,20 @@
       vars:
         traefik_service_type: ClusterIP
         rendered_values: "{{ lookup('ansible.builtin.template', traefik_template) | from_yaml }}"
+
+    - name: Verify HTTP redirects to HTTPS by default
+      ansible.builtin.assert:
+        that:
+          - rendered_values.ports.web.http.redirections.entryPoint.to == 'websecure'
+          - rendered_values.ports.web.http.redirections.entryPoint.scheme == 'https'
+          - rendered_values.ports.web.http.redirections.entryPoint.permanent
+      vars:
+        rendered_values: "{{ lookup('ansible.builtin.template', traefik_template) | from_yaml }}"
+
+    - name: Verify HTTP redirect can be disabled
+      ansible.builtin.assert:
+        that:
+          - rendered_values.ports.web.http is not defined
+      vars:
+        traefik_redirect_http_to_https: false
+        rendered_values: "{{ lookup('ansible.builtin.template', traefik_template) | from_yaml }}"

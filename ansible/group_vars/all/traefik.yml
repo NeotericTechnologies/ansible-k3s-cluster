@@ -10,6 +10,7 @@ traefik_version: "v3.8.0"
 # traefik_version: "v3.6.13" # Default for K3S v1.35.4+k3s1
 
 traefik_service_type: "LoadBalancer"  # Uses kube-vip for LoadBalancer services
+traefik_redirect_http_to_https: true
 traefik_ha_min_replicas: 3
 traefik_non_ha_default_replicas: 1
 traefik_entrypoints:

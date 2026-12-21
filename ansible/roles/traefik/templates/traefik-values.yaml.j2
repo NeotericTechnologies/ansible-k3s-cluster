@@ -16,6 +16,14 @@ ports:
     port: 8000
     exposedPort: 80
     protocol: TCP
+{% if traefik_redirect_http_to_https | default(true) | bool %}
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+{% endif %}
   websecure:
     port: 8443
     exposedPort: 443
